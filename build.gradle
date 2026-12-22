@@ -14,10 +14,15 @@ base {
 // Compile and run the 1.16.5 development environment with JDK 11 (Java 11 bytecode).
 java.toolchain.languageVersion = JavaLanguageVersion.of(11)
 
-// Dev-only compatibility tests (src/gametest). Loaded as part of the mod only by the compat test server run
-// (`./gradlew runServer -PcompatTests`); never in the jar.
+// Dev-only source sets, loaded as part of the mod only by their own runs; never in the jar:
+// - gametest (src/gametest): compatibility tests, run by `./gradlew runServer -PcompatTests`
+// - screenshots (src/screenshots): client UI verification screenshots, run by `./gradlew runClient -Pscreenshots`
 sourceSets {
     gametest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+    screenshots {
         compileClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.output
     }
@@ -25,7 +30,11 @@ sourceSets {
 configurations {
     gametestImplementation.extendsFrom implementation
     gametestRuntimeOnly.extendsFrom runtimeOnly
+    screenshotsImplementation.extendsFrom implementation
+    screenshotsRuntimeOnly.extendsFrom runtimeOnly
 }
+
+def screenshots = project.hasProperty('screenshots')
 
 minecraft {
     mappings channel: mapping_channel, version: mapping_version
@@ -50,6 +59,16 @@ minecraft {
         }
 
         client {
+            if (screenshots) {
+                workingDirectory project.file('run-screenshots')
+                property 'dark_enchanting.screenshots', 'true'
+                args '--width', '1920', '--height', '1080'
+                mods {
+                    "${mod_id}" {
+                        source sourceSets.screenshots
+                    }
+                }
+            }
         }
 
         server {
@@ -114,16 +133,24 @@ def devModsTask = { String name, String runDir ->
 }
 def copyDevMods = devModsTask('copyDevMods', 'run')
 def copyGameTestDevMods = devModsTask('copyGameTestDevMods', 'run-gametest')
+def copyScreenshotDevMods = devModsTask('copyScreenshotDevMods', 'run-screenshots')
 
 // The compat test world is throwaway; recreate it on every run.
 def cleanGameTestWorld = tasks.register('cleanGameTestWorld', Delete) {
     delete file('run-gametest/world')
 }
 
+// The showcase world and old screenshots are throwaway too.
+def cleanScreenshotRun = tasks.register('cleanScreenshotRun', Delete) {
+    delete file('run-screenshots/saves'), file('run-screenshots/screenshots')
+}
+
 def compatTests = project.hasProperty('compatTests')
 tasks.matching { it.name.startsWith('prepareRun') }.configureEach {
     if (compatTests && it.name.startsWith('prepareRunServer')) {
         dependsOn copyGameTestDevMods, cleanGameTestWorld
+    } else if (screenshots && it.name.startsWith('prepareRunClient')) {
+        dependsOn copyScreenshotDevMods, cleanScreenshotRun
     } else {
         dependsOn copyDevMods
     }

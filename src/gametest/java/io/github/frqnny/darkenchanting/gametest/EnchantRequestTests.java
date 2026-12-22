@@ -7,6 +7,7 @@ import io.github.frqnny.darkenchanting.menu.DarkEnchanterMenu;
 import io.github.frqnny.darkenchanting.network.ApplyEnchantmentsPacket;
 import io.github.frqnny.darkenchanting.util.EnchantingUtils;
 import io.github.frqnny.darkenchanting.util.PlayerUtils;
+import io.github.frqnny.darkenchanting.util.SearchUtils;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.enchantment.Enchantment;
@@ -190,6 +191,62 @@ public class EnchantRequestTests {
             return;
         }
 
+        helper.succeed();
+    }
+
+    /**
+     * The display list keeps mutually exclusive enchantments in stable positions (so the UI can grey them out in place),
+     * conflict detection reports the blocking enchantments, and the search matcher matches localized names & IDs.
+     */
+    public static void displayListKeepsConflictsInPlaceAndSearchMatches(TestHelper helper) {
+        ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+        Object2IntMap<Enchantment> none = new Object2IntOpenHashMap<>();
+        Object2IntMap<Enchantment> withSmite = map(Enchantments.SMITE, 1);
+
+        var display = EnchantingUtils.getDisplayEnchantments(sword, none);
+        if (!check(helper, display.contains(Enchantments.SMITE) && display.contains(Enchantments.BANE_OF_ARTHROPODS),
+                "Display list should include both Smite and Bane of Arthropods")) {
+            return;
+        }
+
+        var conflicts = EnchantingUtils.getConflicts(Enchantments.BANE_OF_ARTHROPODS, withSmite, none);
+        if (!check(helper, conflicts.equals(List.of(Enchantments.SMITE)),
+                "Bane of Arthropods should report Smite as its conflict, got: " + conflicts)) {
+            return;
+        }
+        if (!check(helper, EnchantingUtils.getConflicts(Enchantments.UNBREAKING, withSmite, none).isEmpty(),
+                "Unbreaking should not conflict with Smite")) {
+            return;
+        }
+
+        // An item that already carries two conflicting enchantments still displays both so either can be lowered/removed.
+        ItemStack dual = sword.copy();
+        dual.enchant(Enchantments.SMITE, 2);
+        dual.enchant(Enchantments.BANE_OF_ARTHROPODS, 2);
+        Object2IntMap<Enchantment> dualOwned = new Object2IntOpenHashMap<>(EnchantmentHelper.getEnchantments(dual));
+        var dualDisplay = EnchantingUtils.getDisplayEnchantments(dual, dualOwned);
+        if (!check(helper, dualDisplay.contains(Enchantments.SMITE) && dualDisplay.contains(Enchantments.BANE_OF_ARTHROPODS),
+                "Conflicting owned enchantments must stay in the display list")) {
+            return;
+        }
+        if (!check(helper, EnchantingUtils.getConflicts(Enchantments.BANE_OF_ARTHROPODS, dualOwned, dualOwned).equals(List.of(Enchantments.SMITE)),
+                "Owned Bane of Arthropods should still report Smite as conflicting")) {
+            return;
+        }
+
+        // Search matcher supports case-insensitive substring, multi-term AND, and registry ID matching.
+        if (!check(helper, SearchUtils.matches("Sharpness", "minecraft:sharpness", "sharp"), "Expected name substring match")) {
+            return;
+        }
+        if (!check(helper, SearchUtils.matches("Sharpness", "minecraft:sharpness", "minecraft sharp"), "Expected multi-term match")) {
+            return;
+        }
+        if (!check(helper, !SearchUtils.matches("Sharpness", "minecraft:sharpness", "sharp fire"), "Unmatched second term should fail")) {
+            return;
+        }
+        if (!check(helper, SearchUtils.matchesEnchantment(Enchantments.SHARPNESS, "sharpness"), "Expected registry ID match on Sharpness")) {
+            return;
+        }
         helper.succeed();
     }
 }

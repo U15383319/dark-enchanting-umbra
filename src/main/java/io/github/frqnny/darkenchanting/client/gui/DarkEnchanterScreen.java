@@ -296,18 +296,30 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
         Component conflictLine = conflicts.isEmpty() ? null : formatConflictLine(conflicts);
         Component hint = lockedByConflict ? null : this.context.levelHint(enchantment, this.enchantmentsOnStack.getInt(enchantment));
 
-        MutableComponent tooltip = null;
+        MutableComponent body = null;
         for (Component part : new Component[]{description, conflictLine, hint}) {
             if (part == null) {
                 continue;
             }
-            if (tooltip == null) {
-                tooltip = Component.empty().append(part);
+            if (body == null) {
+                body = Component.empty().append(part);
             } else {
-                tooltip.append(CommonComponents.NEW_LINE).append(part);
+                body.append(CommonComponents.NEW_LINE).append(part);
             }
         }
-        slider.setTooltip(tooltip != null ? Tooltip.create(tooltip) : null);
+        if (body == null) {
+            slider.setTooltip(null);
+            return;
+        }
+        // Always lead with the enchantment name as a dedicated title line so vanilla's title gap and tooltip
+        // mods (e.g. Modern UI's title separator) fall under the name instead of splitting a wrapped description.
+        ChatFormatting titleColor = enchantment.isCurse()
+                ? ChatFormatting.RED
+                : (this.context.isTreasure(enchantment) ? ChatFormatting.BLUE : ChatFormatting.WHITE);
+        MutableComponent tooltip = Component.translatable(enchantment.getDescriptionId()).withStyle(titleColor)
+                .append(CommonComponents.NEW_LINE)
+                .append(body);
+        slider.setTooltip(Tooltip.create(tooltip));
     }
 
     private static Component formatConflictLine(List<Enchantment> conflicts) {

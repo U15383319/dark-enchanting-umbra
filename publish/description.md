@@ -31,6 +31,6 @@ An unofficial NeoForge/Forge port of [Dark Enchanting](https://github.com/frqnny
 
 ## Source, issues and license
 
-- Source code: <https://github.com/U15383319/DarkEnchanting-UnOfficial>
-- Report issues on GitHub: <https://github.com/U15383319/DarkEnchanting-UnOfficial/issues>
+- Source code: [GitHub](https://github.com/U15383319/DarkEnchanting-UnOfficial)
+- Report issues on [GitHub Issues](https://github.com/U15383319/DarkEnchanting-UnOfficial/issues)
 - Licensed under LGPL-3.0, like the original mod. Based on Dark Enchanting 1.0.4 (Fabric) by Frqnny.

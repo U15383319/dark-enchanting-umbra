@@ -58,4 +58,4 @@ Automated GameTests run on a throwaway world:
 
 Licensed under the GNU Lesser General Public License v3.0, like the original mod: see [LICENSE](LICENSE) (LGPL-3.0) and [COPYING](COPYING) (GPL-3.0, which the LGPL builds on).
 
-Based on Dark Enchanting by Frqnny (<https://github.com/frqnny/dark-enchanting>). Ported and maintained by Gvxwsur for NeoForge 26.1.2 & 1.21.1 and Forge 1.20.1, 1.19.2, 1.18.2 and 1.16.5.
+Based on [Dark Enchanting](https://github.com/frqnny/dark-enchanting) by Frqnny. Ported and maintained by Gvxwsur for NeoForge 26.1.2 & 1.21.1 and Forge 1.20.1, 1.19.2, 1.18.2 and 1.16.5.

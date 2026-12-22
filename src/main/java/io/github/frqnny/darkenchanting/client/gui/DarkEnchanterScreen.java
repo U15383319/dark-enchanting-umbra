@@ -18,6 +18,7 @@ import io.github.frqnny.darkenchanting.util.CostUtils;
 import io.github.frqnny.darkenchanting.util.EnchantingUtils;
 import io.github.frqnny.darkenchanting.util.PlayerUtils;
 import io.github.frqnny.darkenchanting.util.SearchUtils;
+import io.github.frqnny.darkenchanting.util.TagUtils;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.ChatFormatting;
@@ -476,7 +477,17 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
                 lines.add(hint);
             }
         }
-        slider.setTooltip(lines.isEmpty() ? null : Tooltip.create(joinLines(lines)));
+        if (lines.isEmpty()) {
+            slider.setTooltip(null);
+            return;
+        }
+        // Always lead with the enchantment name as a dedicated title line so vanilla's title gap and tooltip
+        // mods (e.g. Modern UI's title separator) fall under the name instead of splitting a wrapped description.
+        ChatFormatting titleColor = TagUtils.isCurse(enchantment)
+                ? ChatFormatting.RED
+                : (this.context.isTreasure(enchantment) ? ChatFormatting.BLUE : ChatFormatting.WHITE);
+        lines.add(0, enchantment.value().description().copy().withStyle(titleColor));
+        slider.setTooltip(Tooltip.create(joinLines(lines)));
     }
 
     private static Component formatConflictNames(List<Holder<Enchantment>> conflicts) {

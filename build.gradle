@@ -68,6 +68,9 @@ neoForge {
             if (screenshots) {
                 gameDirectory = project.file('run-screenshots')
                 systemProperty 'dark_enchanting.screenshots', 'true'
+                if (project.hasProperty('logo')) {
+                    systemProperty 'dark_enchanting.logo', 'true'
+                }
                 programArguments.addAll '--width', '1920', '--height', '1080'
                 loadedMods = [mods."${mod_id}"]
             }

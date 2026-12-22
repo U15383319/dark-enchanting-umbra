@@ -6,6 +6,7 @@ import io.github.frqnny.darkenchanting.client.gui.DarkEnchanterScreen;
 import io.github.frqnny.darkenchanting.client.gui.EnchantmentSlider;
 import io.github.frqnny.darkenchanting.init.ModBlocks;
 import io.github.frqnny.darkenchanting.menu.DarkEnchanterMenu;
+import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
@@ -35,6 +36,7 @@ import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -61,9 +63,15 @@ import java.util.Set;
 public final class ScreenshotDirector {
     private static final Logger LOGGER = LogManager.getLogger();
     private static final boolean ENABLED = Boolean.getBoolean("dark_enchanting.screenshots");
+    private static final boolean LOGO_MODE = Boolean.getBoolean("dark_enchanting.logo");
     private static final String APOTH = "apothic_enchanting";
 
-    private enum Step { CREATE_WORLD, WAIT_FOR_WORLD, SHRINE, CLOSE_UP, OPEN_SCREEN, PREPARE_SCREEN, SCREEN, HINT_SCROLL, HINT_HOVER, HINT, INFUSE_HOVER, INFUSE, RAVEN_CLOSE_UP, RAVEN_OPEN_SCREEN, RAVEN_SCREEN, QUIT, DONE }
+    private enum Step {
+        CREATE_WORLD, WAIT_FOR_WORLD, SHRINE, CLOSE_UP, OPEN_SCREEN, PREPARE_SCREEN, SCREEN,
+        HINT_SCROLL, HINT_HOVER, HINT, INFUSE_HOVER, INFUSE, RAVEN_CLOSE_UP, RAVEN_OPEN_SCREEN, RAVEN_SCREEN,
+        LOGO_PHASE3, LOGO_PHASE5, LOGO_PHASE2, LOGO_PHASE4,
+        QUIT, DONE
+    }
 
     private static Step step = Step.CREATE_WORLD;
     private static int waitTicks;
@@ -94,10 +102,39 @@ public final class ScreenshotDirector {
             }
             case WAIT_FOR_WORLD -> {
                 if (server != null && mc.player != null && mc.level != null && mc.screen == null) {
-                    server.execute(() -> buildScene(server));
-                    waitTicks = 160;
-                    step = Step.SHRINE;
+                    if (LOGO_MODE) {
+                        server.execute(() -> buildLogoScene(server));
+                        waitTicks = 120; // let chunks load, sky settle, and the floating book open toward the camera
+                        step = Step.LOGO_PHASE3;
+                    } else {
+                        server.execute(() -> buildScene(server));
+                        waitTicks = 160;
+                        step = Step.SHRINE;
+                    }
                 }
+            }
+            case LOGO_PHASE3 -> {
+                grab(mc, "logo-phase3-waning-crescent.png");
+                server.execute(() -> setLogoMoonPhase(server, 5));
+                waitTicks = 20;
+                step = Step.LOGO_PHASE5;
+            }
+            case LOGO_PHASE5 -> {
+                grab(mc, "logo-phase5-waxing-crescent.png");
+                server.execute(() -> setLogoMoonPhase(server, 2));
+                waitTicks = 20;
+                step = Step.LOGO_PHASE2;
+            }
+            case LOGO_PHASE2 -> {
+                grab(mc, "logo-phase2-last-quarter.png");
+                server.execute(() -> setLogoMoonPhase(server, 4));
+                waitTicks = 20;
+                step = Step.LOGO_PHASE4;
+            }
+            case LOGO_PHASE4 -> {
+                grab(mc, "logo-phase4-new-moon.png");
+                waitTicks = 20;
+                step = Step.QUIT;
             }
             case SHRINE -> {
                 grab(mc, isApotheosis() ? "7-apothic-enchanting-shrine.png" : "1-shrine.png");
@@ -208,6 +245,44 @@ public final class ScreenshotDirector {
         mc.options.hideGui = true;
         mc.options.gamma().set(1.0D);
         mc.options.renderDistance().set(8);
+        if (LOGO_MODE) {
+            mc.options.cloudStatus().set(CloudStatus.OFF);
+            mc.options.fov().set(52);
+        }
+    }
+
+    private static void buildLogoScene(IntegratedServer server) {
+        ServerLevel level = server.overworld();
+        level.getGameRules().set(GameRules.ADVANCE_TIME, false, server);
+        level.getGameRules().set(GameRules.SPAWN_MOBS, false, server);
+        level.getGameRules().set(GameRules.ADVANCE_WEATHER, false, server);
+        // Place the Raven Dark Enchanter high in the sky so only clean starry night sky appears behind it.
+        BlockPos e = new BlockPos(0, 200, 0);
+        enchanterPos = e;
+        set(level, e, ModBlocks.RAVEN_DARK_ENCHANTER.get());
+        // Invisible fill lights behind/beside the camera so the dark purple amethyst & silver trim pop against the night sky.
+        level.setBlockAndUpdate(e.offset(-2, 1, 0), Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 12));
+        level.setBlockAndUpdate(e.offset(-1, 2, 0), Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 11));
+        level.setBlockAndUpdate(e.offset(-1, 1, 1), Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 9));
+        level.setBlockAndUpdate(e.offset(-1, 1, -1), Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 9));
+
+        setLogoMoonPhase(server, 3);
+        ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+        player.getAbilities().flying = true;
+        player.getAbilities().invulnerable = true;
+        player.setNoGravity(true);
+        player.onUpdateAbilities();
+        // Front camera within 2.4 blocks (so the book opens wide and faces the camera), eye just above the 0.75-tall
+        // table top, looking due East (+X) slightly upward so the rising moon sits centered in the upper quarter.
+        moveCamera(server, new Vec3(-1.45, 0.86, 0.5), new Vec3(0.5, 1.00, 0.5));
+        LOGGER.info("[screenshots] logo scene built at {}", e);
+    }
+
+    private static void setLogoMoonPhase(IntegratedServer server, int phase) {
+        ServerLevel level = server.overworld();
+        long ticks = phase * 24000L + 13750L;
+        level.registryAccess().lookupOrThrow(Registries.WORLD_CLOCK).get(WorldClocks.OVERWORLD)
+                .ifPresent(clock -> server.clockManager().setTotalTicks(clock, ticks));
     }
 
     private static void createWorld(Minecraft mc) {

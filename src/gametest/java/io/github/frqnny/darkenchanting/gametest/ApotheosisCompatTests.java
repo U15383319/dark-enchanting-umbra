@@ -10,6 +10,7 @@ import io.github.frqnny.darkenchanting.network.SetRavenStatsPacket;
 import io.github.frqnny.darkenchanting.rules.EnchantingContext;
 import io.github.frqnny.darkenchanting.rules.EnchantingRules;
 import io.github.frqnny.darkenchanting.rules.Infusion;
+import io.github.frqnny.darkenchanting.rules.SyncedTableStats;
 import io.github.frqnny.darkenchanting.rules.VanillaRules;
 import io.github.frqnny.darkenchanting.util.BookcaseUtils;
 import io.github.frqnny.darkenchanting.util.CostUtils;
@@ -23,6 +24,8 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
@@ -168,9 +171,21 @@ public class ApotheosisCompatTests {
         Holder<Enchantment> mending = TestSupport.holder(level, Enchantments.MENDING);
 
         List<Component> table = bare.describeTable();
-        helper.assertTrue(table.size() == 5 && key(table.get(0)).equals("gui.dark_enchanting.apotheosis.table_stats"),
+        int expectedBareLines = DarkEnchantingConfig.apotheosisRequireTreasureShelf() ? 6 : 5;
+        helper.assertTrue(table.size() == expectedBareLines && key(table.get(0)).equals("gui.dark_enchanting.apotheosis.table_stats"),
                 "Unexpected table stats lines: " + table);
         helper.assertTrue(VanillaRules.INSTANCE.describeTable().isEmpty(), "Vanilla rules should show no table stats");
+
+        BlockPos shelfPos = TABLE.offset(EnchantingTableBlock.BOOKSHELF_OFFSETS.get(0));
+        helper.setBlock(shelfPos, apothBlock("filtering_shelf"));
+        if (helper.getBlockEntity(shelfPos) instanceof ChiseledBookShelfBlockEntity shelf) {
+            shelf.setItem(0, EnchantedBookItem.createForEnchantment(new EnchantmentInstance(sharpness, 1)));
+        }
+        List<Component> filteredTable = context(helper, pos, sword).describeTable();
+        helper.assertTrue(filteredTable.size() == expectedBareLines + 1
+                        && key(filteredTable.get(filteredTable.size() - 1)).equals("gui.dark_enchanting.apotheosis.filtered_count"),
+                "Expected filtered count line in table stats: " + filteredTable);
+        helper.setBlock(shelfPos, Blocks.AIR);
 
         Component sharpnessHint = bare.levelHint(sharpness, 0);
         helper.assertTrue(key(sharpnessHint).equals("gui.dark_enchanting.apotheosis.needs_eterna"), "Sharpness hint: " + sharpnessHint);
@@ -267,6 +282,22 @@ public class ApotheosisCompatTests {
         var available = EnchantingUtils.getAvailableEnchantments(level.registryAccess(), sword, none, none, context(helper, pos, sword));
         helper.assertTrue(!available.contains(sharpness), "Sharpness is offered next to a Filtering Shelf holding it");
         helper.assertTrue(available.contains(smite), "Smite should still be offered");
+
+        SyncedTableStats snapshot = EnchantingRules.get().gatherSyncedStats(level, pos);
+        helper.assertTrue(snapshot != null && snapshot.blacklist().contains(Enchantments.SHARPNESS),
+                "SyncedTableStats must include Sharpness from the Filtering Shelf: " + snapshot);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        SyncedTableStats.STREAM_CODEC.encode(buf, snapshot);
+        SyncedTableStats decoded = SyncedTableStats.STREAM_CODEC.decode(buf);
+        helper.assertTrue(snapshot.equals(decoded), "SyncedTableStats stream round-trip mismatch: " + decoded);
+
+        BlockPos emptyPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        EnchantingContext clientFromSynced = EnchantingRules.get().createContext(level, emptyPos, sword, null, decoded);
+        var syncedDisplay = EnchantingUtils.getDisplayEnchantments(level.registryAccess(), sword, none, clientFromSynced);
+        helper.assertTrue(!syncedDisplay.contains(sharpness), "Synced client context must hide Sharpness from Filtering Shelf");
+        helper.assertTrue(syncedDisplay.contains(smite), "Synced client context must keep Smite");
+        helper.assertTrue(clientFromSynced.describeTable().stream().anyMatch(c -> key(c).equals("gui.dark_enchanting.apotheosis.filtered_count")),
+                "Synced client context must show filtered count line: " + clientFromSynced.describeTable());
         helper.succeed();
     }
 

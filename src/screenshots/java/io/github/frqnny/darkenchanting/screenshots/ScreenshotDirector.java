@@ -320,8 +320,8 @@ public final class ScreenshotDirector {
             slidersField.setAccessible(true);
             List<EnchantmentSlider> sliders = (List<EnchantmentSlider>) slidersField.get(screen);
             int top = intField(screen, "topPos");
-            int listTop = top + 17;
-            int listBottom = listTop + 123;
+            int listTop = top + DarkEnchanterScreen.LIST_Y;
+            int listBottom = listTop + DarkEnchanterScreen.LIST_HEIGHT;
             for (EnchantmentSlider slider : sliders) {
                 boolean visible = slider.getY() >= listTop && slider.getY() + slider.getHeight() <= listBottom;
                 if (visible && slider.enchantment.is(target)) {
@@ -345,7 +345,7 @@ public final class ScreenshotDirector {
             Field slidersField = DarkEnchanterScreen.class.getDeclaredField("enchantmentSliders");
             slidersField.setAccessible(true);
             List<EnchantmentSlider> sliders = (List<EnchantmentSlider>) slidersField.get(screen);
-            int listTop = intField(screen, "topPos") + 17;
+            int listTop = intField(screen, "topPos") + DarkEnchanterScreen.LIST_Y;
             for (EnchantmentSlider slider : sliders) {
                 boolean matches = slider.enchantment.unwrapKey().map(k -> k.location().equals(targetId)).orElse(false);
                 if (matches && slider.getY() >= listTop) {
@@ -366,7 +366,7 @@ public final class ScreenshotDirector {
             Field slidersField = DarkEnchanterScreen.class.getDeclaredField("enchantmentSliders");
             slidersField.setAccessible(true);
             List<EnchantmentSlider> sliders = (List<EnchantmentSlider>) slidersField.get(screen);
-            int listTop = intField(screen, "topPos") + 17;
+            int listTop = intField(screen, "topPos") + DarkEnchanterScreen.LIST_Y;
             for (EnchantmentSlider slider : sliders) {
                 if (slider.getTooltip() != null && slider.getY() >= listTop) {
                     hover(mc, slider.getX() + 20, slider.getY() + slider.getHeight() / 2.0D);

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0 - 2026-12-22 (1.19.2 Forge)
+
+- Added a search bar above the Dark Enchanter's enchantment list:
+  - Filters enchantments by localized name and registry ID with multi-term matching (space-separated AND terms), `Ctrl+F` shortcut to focus, right-click to clear, and safe keyboard focus handling so typing `E` does not close the screen.
+  - Compatible with pinyin search mods (standard `String#contains` matching plus automatic support for Just Enough Characters when installed).
+- Changed conflicting enchantments in the Dark Enchanter list to stay in place and display in a disabled/muted state instead of disappearing or jumping order:
+  - Hovering a conflicted enchantment explains which active enchantments it is incompatible with.
+  - If an item already has a conflicting enchantment, its slider remains draggable within `0..owned` so it can still be lowered or removed.
+- Prepended the enchantment name as a dedicated title line on slider tooltips so vanilla title spacing and tooltip mods (such as Modern UI's title separator) fall under the name instead of splitting wrapped descriptions.
+- Added disabled-reason tooltips to the Enchant (`E`) and Repair (`R`) buttons (missing item, no changes, item not damaged, or exact missing XP), fixed the Repair button staying active when the player lacked enough XP, and fixed `0 XP` showing as `Receive: 0 XP`.
+- Fixed 18 px enchantment slider tracks and handles to align cleanly (working around vanilla hardcoding the handle height to 20 px).
+
 ## 1.0.1 - 2026-12-06
 
 - Hovering an enchantment slider now shows its localized description tooltip when standard `enchantment.<namespace>.<path>.desc` or `.description` language keys exist (compatible with Enchantment Descriptions and resource packs); configurable via `showEnchantmentDescriptions` in the client config.

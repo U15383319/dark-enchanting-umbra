@@ -148,20 +148,29 @@ public class EnchantmentSlider extends AbstractSliderButton {
 
     @Override
     public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        Minecraft minecraft = Minecraft.getInstance();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.enableDepthTest();
         if (this.conflicted && !this.active) {
             // Draw a darkened slider track without a draggable handle so conflicted entries read as locked.
-            Minecraft minecraft = Minecraft.getInstance();
             graphics.setColor(0.65F, 0.65F, 0.65F, this.alpha);
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.enableDepthTest();
             graphics.blitNineSliced(SLIDER_LOCATION, this.getX(), this.getY(), this.getWidth(), this.getHeight(),
                     20, 4, 200, 20, 0, 0);
             graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
             this.renderScrollingString(graphics, minecraft.font, 2, 0xFFFFFF | Mth.ceil(this.alpha * 255.0F) << 24);
             return;
         }
-        super.renderWidget(graphics, mouseX, mouseY, partialTick);
+        // Vanilla 1.20.1 AbstractSliderButton hardcodes handle height to 20 instead of this.getHeight() (18),
+        // causing the handle to protrude 2 px below the track. Render both track and handle using this.getHeight().
+        graphics.setColor(1.0F, 1.0F, 1.0F, this.alpha);
+        graphics.blitNineSliced(SLIDER_LOCATION, this.getX(), this.getY(), this.getWidth(), this.getHeight(),
+                20, 4, 200, 20, 0, this.getTextureY());
+        graphics.blitNineSliced(SLIDER_LOCATION, this.getX() + (int) (this.value * (double) (this.width - 8)), this.getY(),
+                8, this.getHeight(), 20, 4, 200, 20, 0, this.getHandleTextureY());
+        graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+        int textColor = this.active ? 0xFFFFFF : 0xA0A0A0;
+        this.renderScrollingString(graphics, minecraft.font, 2, textColor | Mth.ceil(this.alpha * 255.0F) << 24);
     }
 
     @Override

@@ -11,6 +11,7 @@
 - Added disabled-reason tooltips to the Enchant (`E`), Repair (`R`), and Infuse (`I`) buttons (missing item, no changes, item not damaged, or exact missing XP), and fixed the Repair button staying active when the player lacked enough XP.
 - Added Treasure shelf availability and Filtering Shelf count indicators to the left Apotheosis table stats panel.
 - Synced server-gathered surrounding shelf stats to the open Dark Enchanter client menu (protocol version bumped to `3`), keeping client previews and Filtering Shelf blacklists authoritative with the server.
+- Fixed enchantment slider handles protruding 2 px below the 18 px slider track (working around vanilla 1.20.1 `AbstractSliderButton` hardcoding handle height to 20 px).
 
 ## 1.1.1 - 2026-12-06 (1.20.1 Forge)
 

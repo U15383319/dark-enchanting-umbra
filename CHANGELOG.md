@@ -8,6 +8,7 @@
 - Changed conflicting enchantments in the Dark Enchanter list to stay in place and display in a disabled/muted state instead of disappearing or jumping order:
   - Hovering a conflicted enchantment explains which active enchantments it is incompatible with.
   - If an item already has a conflicting enchantment, its slider remains draggable within `0..owned` so it can still be lowered or removed.
+- Prepended the enchantment name as a dedicated title line on slider tooltips so vanilla title spacing and tooltip mods (such as Modern UI's title separator) fall under the name instead of splitting wrapped descriptions.
 - Added disabled-reason tooltips to the Enchant (`E`), Repair (`R`), and Infuse (`I`) buttons (missing item, no changes, item not damaged, or exact missing XP), and fixed the Repair button staying active when the player lacked enough XP.
 - Added Treasure shelf availability and Filtering Shelf count indicators to the left Apotheosis table stats panel.
 - Synced server-gathered surrounding shelf stats to the open Dark Enchanter client menu (protocol version bumped to `3`), keeping client previews and Filtering Shelf blacklists authoritative with the server.

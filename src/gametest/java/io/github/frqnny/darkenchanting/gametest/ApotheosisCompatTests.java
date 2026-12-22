@@ -163,9 +163,21 @@ public class ApotheosisCompatTests {
         Holder<Enchantment> mending = TestSupport.holder(level, Enchantments.MENDING);
 
         List<Component> table = bare.describeTable();
-        helper.assertTrue(table.size() == 5 && key(table.get(0)).equals("gui.dark_enchanting.apotheosis.table_stats"),
+        int expectedBareLines = DarkEnchantingConfig.apotheosisRequireTreasureShelf() ? 6 : 5;
+        helper.assertTrue(table.size() == expectedBareLines && key(table.get(0)).equals("gui.dark_enchanting.apotheosis.table_stats"),
                 "Unexpected table stats lines: " + table);
         helper.assertTrue(VanillaRules.INSTANCE.describeTable().isEmpty(), "Vanilla rules should show no table stats");
+
+        // Adding a Filtering Shelf with a book should surface the filtered count line in table stats.
+        BlockPos shelfPos = TABLE.offset(EnchantingTableBlock.BOOKSHELF_OFFSETS.get(0));
+        helper.setBlock(shelfPos, apothBlock("filtering_shelf"));
+        ChiseledBookShelfBlockEntity shelf = helper.getBlockEntity(shelfPos, ChiseledBookShelfBlockEntity.class);
+        shelf.setItem(0, EnchantmentHelper.createBook(new EnchantmentInstance(sharpness, 1)));
+        List<Component> filteredTable = context(helper, pos, sword).describeTable();
+        helper.assertTrue(filteredTable.size() == expectedBareLines + 1
+                        && key(filteredTable.get(filteredTable.size() - 1)).equals("gui.dark_enchanting.apotheosis.filtered_count"),
+                "Expected filtered count line in table stats: " + filteredTable);
+        helper.setBlock(shelfPos, Blocks.AIR);
 
         Component sharpnessHint = bare.levelHint(sharpness, 0);
         helper.assertTrue(key(sharpnessHint).equals("gui.dark_enchanting.apotheosis.needs_eterna"), "Sharpness hint: " + sharpnessHint);

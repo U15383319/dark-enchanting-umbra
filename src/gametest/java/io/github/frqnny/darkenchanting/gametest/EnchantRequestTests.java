@@ -12,6 +12,7 @@ import io.github.frqnny.darkenchanting.util.BookcaseUtils;
 import io.github.frqnny.darkenchanting.util.CostUtils;
 import io.github.frqnny.darkenchanting.util.EnchantingUtils;
 import io.github.frqnny.darkenchanting.util.PlayerUtils;
+import io.github.frqnny.darkenchanting.util.SearchUtils;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -179,6 +180,56 @@ public class EnchantRequestTests {
                             && !raven.isStable() && !raven.isTreasure(),
                     "SetRavenStatsPacket should be ignored when Apothic Enchanting is not loaded");
         }
+
+        helper.succeed();
+    }
+
+    /** Display list stays stable when enchantments conflict, conflicts are reported accurately, and search filters cleanly. */
+    public static void displayListKeepsConflictsInPlaceAndSearchMatches(GameTestHelper helper) {
+        Table t = table(helper);
+        Holder<Enchantment> sharpness = TestSupport.holder(t.level, Enchantments.SHARPNESS);
+        Holder<Enchantment> smite = TestSupport.holder(t.level, Enchantments.SMITE);
+        Holder<Enchantment> bane = TestSupport.holder(t.level, Enchantments.BANE_OF_ARTHROPODS);
+
+        ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+        EnchantingContext context = TestSupport.context(t.level, t.pos, sword);
+        Object2IntMap<Holder<Enchantment>> none = TestSupport.levels();
+        var displayBefore = EnchantingUtils.getDisplayEnchantments(t.level.registryAccess(), sword, none, context);
+        helper.assertTrue(displayBefore.contains(sharpness) && displayBefore.contains(smite) && displayBefore.contains(bane),
+                "Display list should contain Sharpness, Smite and Bane");
+
+        // Selecting Smite keeps Bane in the display list, marks it as conflicting, and clears when lowered to 0.
+        // (Use Smite/Bane rather than Sharpness/Smite because Apothic Enchanting allows Sharpness with Smite.)
+        helper.assertTrue(!Enchantment.areCompatible(smite, bane), "Test premise: Smite and Bane should be incompatible");
+        Object2IntMap<Holder<Enchantment>> withSmite = TestSupport.levels(smite, 3);
+        var displayAfter = EnchantingUtils.getDisplayEnchantments(t.level.registryAccess(), sword, none, context);
+        helper.assertTrue(displayBefore.equals(displayAfter), "Display list order must remain stable");
+        var baneConflicts = EnchantingUtils.getConflicts(bane, withSmite, none);
+        helper.assertTrue(baneConflicts.size() == 1 && baneConflicts.contains(smite),
+                "Bane should report Smite as its conflict: " + baneConflicts);
+        helper.assertTrue(EnchantingUtils.getConflicts(smite, withSmite, none).isEmpty(),
+                "Smite should not conflict with itself");
+        helper.assertTrue(EnchantingUtils.getConflicts(bane, TestSupport.levels(smite, 0), none).isEmpty(),
+                "Lowering Smite to 0 should clear Bane's conflict");
+
+        // An item that already has both Smite and Bane (e.g. from commands) keeps both so either can be removed.
+        ItemStack dual = sword.copy();
+        dual.enchant(smite, 3);
+        dual.enchant(bane, 2);
+        Object2IntMap<Holder<Enchantment>> dualOwned = TestSupport.onStack(dual);
+        var dualDisplay = EnchantingUtils.getDisplayEnchantments(t.level.registryAccess(), dual, dualOwned, context);
+        helper.assertTrue(dualDisplay.contains(smite) && dualDisplay.contains(bane),
+                "Existing conflicting enchantments must stay in the display list so they can be removed");
+        ItemStack stripped = TestSupport.runEnchant(t.player, t.level, t.pos, dual, TestSupport.levels(smite, 3, bane, 0));
+        helper.assertTrue(stripped.getEnchantmentLevel(smite) == 3 && stripped.getEnchantmentLevel(bane) == 0,
+                "Player must be able to remove one of two pre-existing conflicting enchantments");
+
+        // Search matching: empty, case-insensitive display name, multi-token, and registry ID.
+        helper.assertTrue(SearchUtils.matches("Fire Protection", "minecraft:fire_protection", ""), "Empty query must match");
+        helper.assertTrue(SearchUtils.matches("Fire Protection", "minecraft:fire_protection", "fire prot"), "Multi-token query must match");
+        helper.assertTrue(SearchUtils.matches("火焰保护", "minecraft:fire_protection", "fire_prot"), "Registry ID fallback must match");
+        helper.assertTrue(!SearchUtils.matches("Fire Protection", "minecraft:fire_protection", "blast"), "Unrelated query must not match");
+        helper.assertTrue(SearchUtils.matchesEnchantment(sharpness, "sharpness"), "Enchantment search should match by ID");
 
         helper.succeed();
     }

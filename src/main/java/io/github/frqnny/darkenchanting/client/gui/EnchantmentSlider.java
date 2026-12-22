@@ -2,12 +2,15 @@ package io.github.frqnny.darkenchanting.client.gui;
 
 import io.github.frqnny.darkenchanting.util.TagUtils;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.Util;
 import net.minecraft.world.item.enchantment.Enchantment;
 import org.jetbrains.annotations.Nullable;
@@ -15,14 +18,16 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.IntConsumer;
 
 /**
- * Discrete 0..maxLevel slider for a single enchantment.
+ * Discrete 0..maxLevel slider for a single enchantment. Can be greyed out in place when incompatible with another
+ * active enchantment so the list never jumps while dragging.
  */
 public class EnchantmentSlider extends AbstractSliderButton {
     public final Holder<Enchantment> enchantment;
-    private final int maxLevel;
     private final boolean treasure;
     private final IntConsumer onLevelChanged;
+    private int maxLevel;
     private int level;
+    private boolean conflicted;
 
     /**
      * @param maxLevel highest selectable level (see EnchantingUtils#getSelectableMaxLevel)
@@ -31,7 +36,7 @@ public class EnchantmentSlider extends AbstractSliderButton {
     public EnchantmentSlider(int x, int y, int width, int height, Holder<Enchantment> enchantment, int level, int maxLevel, boolean treasure, IntConsumer onLevelChanged) {
         super(x, y, width, height, Component.empty(), toValue(level, maxLevel));
         this.enchantment = enchantment;
-        this.maxLevel = maxLevel;
+        this.maxLevel = Math.max(0, maxLevel);
         this.treasure = treasure;
         this.onLevelChanged = onLevelChanged;
         this.level = level;
@@ -43,7 +48,15 @@ public class EnchantmentSlider extends AbstractSliderButton {
     }
 
     public static Component getLabel(Holder<Enchantment> enchantment, int level, boolean treasure) {
+        return getLabel(enchantment, level, treasure, false);
+    }
+
+    public static Component getLabel(Holder<Enchantment> enchantment, int level, boolean treasure, boolean conflicted) {
         MutableComponent text = enchantment.value().description().copy();
+        if (conflicted) {
+            return text.withStyle(ChatFormatting.DARK_GRAY);
+        }
+
         if (TagUtils.isCurse(enchantment)) {
             text.withStyle(ChatFormatting.RED);
         } else if (treasure) {
@@ -100,6 +113,29 @@ public class EnchantmentSlider extends AbstractSliderButton {
         return null;
     }
 
+    /**
+     * Updates whether this slider is locked by an enchantment conflict and adjusts its selectable upper bound.
+     */
+    public void setConflictState(boolean lockedByConflict, int newMaxLevel) {
+        int clampedMax = Math.max(0, newMaxLevel);
+        boolean changed = this.conflicted != lockedByConflict || this.maxLevel != clampedMax;
+        this.conflicted = lockedByConflict;
+        this.active = !lockedByConflict;
+        this.maxLevel = clampedMax;
+        if (this.level > this.maxLevel) {
+            this.level = this.maxLevel;
+            changed = true;
+        }
+        this.value = toValue(this.level, this.maxLevel);
+        if (changed) {
+            this.updateMessage();
+        }
+    }
+
+    public boolean isConflicted() {
+        return this.conflicted;
+    }
+
     public int getLevel() {
         return this.level;
     }
@@ -108,12 +144,31 @@ public class EnchantmentSlider extends AbstractSliderButton {
     protected void updateMessage() {
         // enchantment is still null while the super constructor runs
         if (this.enchantment != null) {
-            this.setMessage(getLabel(this.enchantment, this.level, this.treasure));
+            this.setMessage(getLabel(this.enchantment, this.level, this.treasure, this.conflicted));
         }
     }
 
     @Override
+    public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        if (!this.conflicted) {
+            super.extractWidgetRenderState(graphics, mouseX, mouseY, partialTick);
+            return;
+        }
+        // Darkened track without a draggable handle makes conflicted rows unmistakable from normal grey labels.
+        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, this.getSprite(),
+                this.getX(), this.getY(), this.getWidth(), this.getHeight(),
+                ARGB.colorFromFloat(this.alpha, 0.65F, 0.65F, 0.65F));
+        this.extractScrollingStringOverContents(
+                graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE),
+                this.message, 2);
+    }
+
+    @Override
     protected void applyValue() {
+        if (this.conflicted) {
+            this.value = 0.0D;
+            return;
+        }
         int newLevel = (int) Math.round(this.value * this.maxLevel);
         this.value = toValue(newLevel, this.maxLevel);
         if (newLevel != this.level) {

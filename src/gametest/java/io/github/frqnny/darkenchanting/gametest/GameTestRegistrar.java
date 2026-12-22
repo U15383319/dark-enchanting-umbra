@@ -34,6 +34,7 @@ public final class GameTestRegistrar {
             new Entry("curse_removal_costs_xp_by_default", EMPTY_STRUCTURE, EnchantRequestTests::curseRemovalCostsXpByDefault),
             new Entry("repair_keeps_menu_open_and_out_of_reach_is_ignored", EMPTY_STRUCTURE, EnchantRequestTests::repairKeepsMenuOpenAndOutOfReachIsIgnored),
             new Entry("raven_dark_enchanter_works_with_or_without_apothic", EMPTY_STRUCTURE, EnchantRequestTests::ravenDarkEnchanterWorksWithOrWithoutApothic),
+            new Entry("display_list_keeps_conflicts_in_place_and_search_matches", EMPTY_STRUCTURE, EnchantRequestTests::displayListKeepsConflictsInPlaceAndSearchMatches),
 
             new Entry("apotheosis_rules_are_active", SHRINE_STRUCTURE, ApotheosisCompatTests::apotheosisRulesAreActive),
             new Entry("eterna_unlocks_levels_beyond_vanilla", SHRINE_STRUCTURE, ApotheosisCompatTests::eternaUnlocksLevelsBeyondVanilla),

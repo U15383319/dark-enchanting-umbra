@@ -31,6 +31,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -228,13 +229,25 @@ final class ApotheosisRules implements EnchantingRules {
             Component stabilityValue = this.stats.stable()
                     ? CommonComponents.GUI_YES.copy().withStyle(ChatFormatting.GREEN)
                     : CommonComponents.GUI_NO.copy().withStyle(ChatFormatting.GRAY);
-            return List.of(
+            List<Component> lines = new ArrayList<>(List.of(
                     Component.translatable("gui.dark_enchanting.apotheosis.table_stats").withStyle(ChatFormatting.DARK_AQUA),
                     Component.translatable("gui.dark_enchanting.apotheosis.eterna", statName("eterna", ChatFormatting.GREEN),
                             format(this.eterna), format(this.maxEterna)),
                     Component.translatable("gui.dark_enchanting.apotheosis.percent", statName("quanta", ChatFormatting.RED), format(this.stats.quanta())),
                     Component.translatable("gui.dark_enchanting.apotheosis.percent", statName("arcana", ChatFormatting.DARK_PURPLE), format(this.stats.arcana())),
-                    Component.translatable("gui.dark_enchanting.apotheosis.boolean", statName("stability", ChatFormatting.YELLOW), stabilityValue));
+                    Component.translatable("gui.dark_enchanting.apotheosis.boolean", statName("stability", ChatFormatting.YELLOW), stabilityValue)));
+            if (this.requireTreasureShelf) {
+                Component treasureValue = this.treasureAllowed
+                        ? CommonComponents.GUI_YES.copy().withStyle(ChatFormatting.GREEN)
+                        : CommonComponents.GUI_NO.copy().withStyle(ChatFormatting.GRAY);
+                Component treasureLabel = Component.translatable("gui.dark_enchanting.raven.treasure").withStyle(ChatFormatting.GOLD);
+                lines.add(Component.translatable("gui.dark_enchanting.apotheosis.boolean", treasureLabel, treasureValue));
+            }
+            if (!this.blacklist.isEmpty()) {
+                lines.add(Component.translatable("gui.dark_enchanting.apotheosis.filtered_count", this.blacklist.size())
+                        .withStyle(ChatFormatting.GRAY));
+            }
+            return List.copyOf(lines);
         }
 
         @Override

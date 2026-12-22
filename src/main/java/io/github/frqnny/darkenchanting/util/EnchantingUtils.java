@@ -31,15 +31,15 @@ public class EnchantingUtils {
     }
 
     /**
-     * Enchantments the Dark Enchanter offers for {@code stack}, in registry order: enabled in config and not in the
-     * disabled tag, applicable to the item, offered by {@code context} (or already on the item, so it can be lowered),
-     * and compatible with every enchantment that is kept on the stack or about to be applied.
+     * Enchantments the Dark Enchanter displays for {@code stack}, in stable registry order: enabled in config and not
+     * in the disabled tag, applicable to the item, and offered by {@code context} (or already on the item, so it can
+     * be lowered). Unlike {@link #getAvailableEnchantments}, this keeps enchantments that conflict with currently
+     * selected ones so the UI can grey them out in place without shifting the list.
      */
-    public static List<Holder<Enchantment>> getAvailableEnchantments(RegistryAccess registryAccess,
-                                                                     ItemStack stack,
-                                                                     Object2IntMap<Holder<Enchantment>> enchantmentsToApply,
-                                                                     Object2IntMap<Holder<Enchantment>> enchantmentsOnStack,
-                                                                     EnchantingContext context) {
+    public static List<Holder<Enchantment>> getDisplayEnchantments(RegistryAccess registryAccess,
+                                                                   ItemStack stack,
+                                                                   Object2IntMap<Holder<Enchantment>> enchantmentsOnStack,
+                                                                   EnchantingContext context) {
         List<Holder<Enchantment>> result = new ArrayList<>();
         if (stack.isEmpty()) {
             return result;
@@ -59,11 +59,53 @@ public class EnchantingUtils {
                 continue;
             }
 
+            result.add(enchantment);
+        }
+        return result;
+    }
+
+    /**
+     * Enchantments the Dark Enchanter offers for {@code stack}, in registry order: enabled in config and not in the
+     * disabled tag, applicable to the item, offered by {@code context} (or already on the item, so it can be lowered),
+     * and compatible with every enchantment that is kept on the stack or about to be applied.
+     */
+    public static List<Holder<Enchantment>> getAvailableEnchantments(RegistryAccess registryAccess,
+                                                                     ItemStack stack,
+                                                                     Object2IntMap<Holder<Enchantment>> enchantmentsToApply,
+                                                                     Object2IntMap<Holder<Enchantment>> enchantmentsOnStack,
+                                                                     EnchantingContext context) {
+        List<Holder<Enchantment>> result = new ArrayList<>();
+        for (Holder<Enchantment> enchantment : getDisplayEnchantments(registryAccess, stack, enchantmentsOnStack, context)) {
             if (isCompatible(enchantment, enchantmentsToApply, enchantmentsOnStack)) {
                 result.add(enchantment);
             }
         }
         return result;
+    }
+
+    /**
+     * Active enchantments (either kept on the item or newly selected) that are incompatible with {@code enchantment}.
+     */
+    public static List<Holder<Enchantment>> getConflicts(Holder<Enchantment> enchantment,
+                                                         Object2IntMap<Holder<Enchantment>> enchantmentsToApply,
+                                                         Object2IntMap<Holder<Enchantment>> enchantmentsOnStack) {
+        List<Holder<Enchantment>> conflicts = new ArrayList<>();
+        for (Holder<Enchantment> onStack : enchantmentsOnStack.keySet()) {
+            boolean removed = enchantmentsToApply.getInt(onStack) <= 0;
+            if (!removed && !onStack.equals(enchantment) && !Enchantment.areCompatible(onStack, enchantment)) {
+                conflicts.add(onStack);
+            }
+        }
+
+        for (var entry : enchantmentsToApply.object2IntEntrySet()) {
+            Holder<Enchantment> other = entry.getKey();
+            if (entry.getIntValue() > 0 && !other.equals(enchantment)
+                    && !Enchantment.areCompatible(other, enchantment)
+                    && !conflicts.contains(other)) {
+                conflicts.add(other);
+            }
+        }
+        return conflicts;
     }
 
     private static boolean canAdd(Holder<Enchantment> enchantment, EnchantingContext context) {

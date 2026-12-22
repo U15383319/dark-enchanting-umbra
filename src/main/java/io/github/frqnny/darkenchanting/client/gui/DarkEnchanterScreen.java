@@ -29,7 +29,6 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.inventory.container.Slot;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.IReorderingProcessor;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.text.IFormattableTextComponent;
@@ -37,6 +36,7 @@ import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.StringTextComponent;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraft.util.text.TranslationTextComponent;
+import net.minecraftforge.fml.client.gui.GuiUtils;
 import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Field;
@@ -629,17 +629,15 @@ public class DarkEnchanterScreen extends ContainerScreen<DarkEnchanterMenu> {
                     body.add(formatConflictLine(conflicts));
                 }
                 if (!body.isEmpty()) {
-                    // Always lead with the enchantment name as a dedicated title line so vanilla's title gap and tooltip
-                    // mods (e.g. Modern UI's title separator) fall under the name instead of splitting a wrapped description.
+                    // Always lead with the enchantment name as a dedicated title line, and go through Forge's
+                    // GuiUtils.drawHoveringText so RenderTooltipEvent fires (allowing ModernUI 2.x etc. to style it).
                     TextFormatting titleColor = slider.enchantment.isCurse()
                             ? TextFormatting.RED
                             : (slider.enchantment.isTreasureOnly() ? TextFormatting.BLUE : TextFormatting.WHITE);
-                    List<IReorderingProcessor> lines = new ArrayList<>(body.size() + 2);
-                    lines.add(new TranslationTextComponent(slider.enchantment.getDescriptionId()).withStyle(titleColor).getVisualOrderText());
-                    for (ITextComponent part : body) {
-                        lines.addAll(this.font.split(part, 170));
-                    }
-                    this.renderTooltip(poseStack, lines, mouseX, mouseY);
+                    List<ITextComponent> lines = new ArrayList<>(body.size() + 1);
+                    lines.add(new TranslationTextComponent(slider.enchantment.getDescriptionId()).withStyle(titleColor));
+                    lines.addAll(body);
+                    GuiUtils.drawHoveringText(ItemStack.EMPTY, poseStack, lines, mouseX, mouseY, this.width, this.height, 170, this.font);
                 }
                 return;
             }

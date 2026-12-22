@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 - 2026-12-22 (26.1.2 NeoForge)
+
+- Added an enchantment search bar above the Dark Enchanter's slider list (matches localized names and registry IDs, supports multi-term queries, right-click to clear, `Ctrl+F` focus, native IME input, and optional zero-dependency Just Enough Characters / ASM pinyin search compatibility).
+- Mutually exclusive enchantments are now greyed out in place (darkened track without a handle, dark-gray label, red incompatibility tooltip) instead of disappearing and shifting the list while dragging; already-owned enchantments remain lowerable and removable.
+- Added disabled-reason tooltips on the Enchant (`E`), Repair (`R`), and Infuse (`I`) buttons (missing item, unchanged enchantments, undamaged item, missing XP), and fixed the Repair button staying active when the player lacked enough XP.
+- Added Treasure status (`Treasure: Yes/No`) and active Filtering Shelf count (`Filtered: N`) to the left Apothic Enchanting table stats summary.
+- Fixed: Apothic Enchanting's Filtering Shelf blacklist (and per-book Eterna/Arcana bonuses) did not take effect on the client screen because `FilteringShelfTile` does not sync its stored books to clients. Surrounding shelf stats are now gathered on the server and synced to open Dark Enchanter menus via `SyncTableStatsPacket`.
+- The network protocol version changed to `5` (`SyncTableStatsPacket`): 1.3.0 clients and servers only connect to 1.3.0.
+
 ## 1.2.0 - 2026-12-13 (26.1.2 NeoForge)
 
 - Ported Dark Enchanting Umbra 1.2.0 to Minecraft 26.1.2 on NeoForge (Java 25, Gradle 9.2.1, zero required library dependencies):

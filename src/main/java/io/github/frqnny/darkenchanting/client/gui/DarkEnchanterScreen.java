@@ -20,6 +20,7 @@ import net.minecraft.client.MouseHelper;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.inventory.ContainerScreen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.gui.widget.Widget;
 import net.minecraft.client.gui.widget.button.Button;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.enchantment.Enchantment;
@@ -567,11 +568,17 @@ public class DarkEnchanterScreen extends ContainerScreen<DarkEnchanterMenu> {
         this.renderSliderTooltip(poseStack, mouseX, mouseY);
     }
 
+    private static boolean isHoveringWidget(Widget widget, double mouseX, double mouseY) {
+        return widget != null && widget.visible
+                && mouseX >= widget.x && mouseY >= widget.y
+                && mouseX < widget.x + widget.getWidth() && mouseY < widget.y + widget.getHeight();
+    }
+
     private void renderButtonTooltip(MatrixStack poseStack, int mouseX, int mouseY) {
         if (this.draggingSlider != null || !this.player.inventory.getCarried().isEmpty()) {
             return;
         }
-        if (this.enchantButton != null && this.enchantButton.isMouseOver(mouseX, mouseY)) {
+        if (isHoveringWidget(this.enchantButton, mouseX, mouseY)) {
             List<ITextComponent> lines = new ArrayList<>(2);
             lines.add(new TranslationTextComponent("gui.dark_enchanting.enchant"));
             if (!this.enchantEnabled && !this.player.isCreative()) {
@@ -585,7 +592,7 @@ public class DarkEnchanterScreen extends ContainerScreen<DarkEnchanterMenu> {
                 }
             }
             this.renderComponentTooltip(poseStack, lines, mouseX, mouseY);
-        } else if (this.repairButton != null && this.repairButton.isMouseOver(mouseX, mouseY)) {
+        } else if (isHoveringWidget(this.repairButton, mouseX, mouseY)) {
             List<ITextComponent> lines = new ArrayList<>(2);
             lines.add(new TranslationTextComponent("gui.dark_enchanting.repair"));
             if (!this.repairEnabled && !this.player.isCreative()) {
@@ -609,7 +616,7 @@ public class DarkEnchanterScreen extends ContainerScreen<DarkEnchanterMenu> {
         }
         int listY = this.topPos + LIST_Y;
         for (EnchantmentSlider slider : this.enchantmentSliders) {
-            if (slider.y + SLIDER_HEIGHT >= listY && slider.y <= listY + LIST_HEIGHT && slider.isMouseOver(mouseX, mouseY)) {
+            if (slider.y + SLIDER_HEIGHT >= listY && slider.y <= listY + LIST_HEIGHT && isHoveringWidget(slider, mouseX, mouseY)) {
                 List<ITextComponent> body = new ArrayList<>(2);
                 if (DarkEnchantingConfig.showEnchantmentDescriptions()) {
                     ITextComponent description = EnchantmentSlider.getDescription(slider.enchantment);

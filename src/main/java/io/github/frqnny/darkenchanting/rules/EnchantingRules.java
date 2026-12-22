@@ -29,6 +29,23 @@ public interface EnchantingRules {
     }
 
     /**
+     * Client-side overload that prefers server-synced surrounding shelf stats when available, avoiding client-only
+     * block entity desyncs.
+     */
+    default EnchantingContext createContext(@Nullable Level level, @Nullable BlockPos pos, ItemStack stack,
+                                            @Nullable Player player, @Nullable SyncedTableStats syncedStats) {
+        return createContext(level, pos, stack, player);
+    }
+
+    /**
+     * Server-side snapshot of surrounding shelf stats to sync to a client menu, or null when no sync is needed.
+     */
+    @Nullable
+    default SyncedTableStats gatherSyncedStats(Level level, BlockPos pos) {
+        return null;
+    }
+
+    /**
      * Whether a block that is not in the {@code dark_enchanting:bookshelves} tag still counts as a bookshelf for the
      * shrine discount.
      */

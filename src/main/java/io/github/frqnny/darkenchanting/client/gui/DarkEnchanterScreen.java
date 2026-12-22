@@ -11,6 +11,7 @@ import io.github.frqnny.darkenchanting.network.SetRavenStatsPacket;
 import io.github.frqnny.darkenchanting.rules.EnchantingContext;
 import io.github.frqnny.darkenchanting.rules.EnchantingRules;
 import io.github.frqnny.darkenchanting.rules.Infusion;
+import io.github.frqnny.darkenchanting.rules.SyncedTableStats;
 import io.github.frqnny.darkenchanting.rules.VanillaRules;
 import io.github.frqnny.darkenchanting.util.BookcaseUtils;
 import io.github.frqnny.darkenchanting.util.CostUtils;
@@ -141,6 +142,7 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
     private int ravenPanelY;
     private int ravenPanelWidth = RAVEN_CONTROL_MIN_WIDTH + RAVEN_PANEL_PADDING * 2;
     private int lastRavenStatsHash = Integer.MIN_VALUE;
+    private int lastSyncedStatsRevision = -1;
     private RavenStatSlider ravenEternaSlider;
     private RavenStatSlider ravenQuantaSlider;
     private RavenStatSlider ravenArcanaSlider;
@@ -305,6 +307,10 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
     }
 
     private void onRavenStatsChanged() {
+        if (this.menu.getSyncedTableStatsRevision() != this.lastSyncedStatsRevision) {
+            this.refreshForContextChange();
+            return;
+        }
         RavenDarkEnchanterBlockEntity raven = this.getRavenBlockEntity();
         if (raven == null || this.ravenEternaSlider == null) {
             return;
@@ -331,10 +337,16 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
         this.ravenTreasureButton.setMessage(ravenToggleLabel("gui.dark_enchanting.raven.treasure", ChatFormatting.GOLD, this.ravenTreasure));
     }
 
+    private EnchantingContext createContext(ItemStack stack) {
+        SyncedTableStats synced = this.menu.getSyncedTableStats();
+        return this.menu.access.evaluate((level, pos) -> EnchantingRules.get().createContext(level, pos, stack, this.player, synced))
+                .orElseGet(() -> EnchantingRules.get().createContext(null, null, stack, this.player, synced));
+    }
+
     private void refreshForContextChange() {
         ItemStack stack = this.menu.getEnchantStack();
-        this.context = this.menu.access.evaluate((level, pos) -> EnchantingRules.get().createContext(level, pos, stack, this.player))
-                .orElseGet(() -> EnchantingRules.get().createContext(null, null, stack, this.player));
+        this.lastSyncedStatsRevision = this.menu.getSyncedTableStatsRevision();
+        this.context = this.createContext(stack);
         this.infusion = this.context.findInfusion(stack);
 
         for (var entry : this.enchantmentsToApply.object2IntEntrySet()) {
@@ -361,6 +373,10 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
         ItemStack current = this.menu.getEnchantStack();
         if (!ItemStack.matches(this.lastStack, current)) {
             this.onStackUpdate(current);
+            return;
+        }
+        if (this.menu.getSyncedTableStatsRevision() != this.lastSyncedStatsRevision) {
+            this.refreshForContextChange();
             return;
         }
         RavenDarkEnchanterBlockEntity raven = this.getRavenBlockEntity();
@@ -392,9 +408,9 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
             this.enchantmentsToApply.putIfAbsent(entry.getKey(), entry.getIntValue());
             this.enchantmentsOnStack.put(entry.getKey(), entry.getIntValue());
         }
-        // The same rules the server checks against, read from the blocks around the table on the client.
-        this.context = this.menu.access.evaluate((level, pos) -> EnchantingRules.get().createContext(level, pos, stack, this.player))
-                .orElseGet(() -> EnchantingRules.get().createContext(null, null, stack, this.player));
+        // The same rules the server checks against, preferring server-synced shelf stats over client block entities.
+        this.lastSyncedStatsRevision = this.menu.getSyncedTableStatsRevision();
+        this.context = this.createContext(stack);
         this.infusion = this.context.findInfusion(stack);
 
         this.fillBox();

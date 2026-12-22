@@ -5,8 +5,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public class ModPackets {
-    // 4: adds SetRavenStatsPacket for the Raven Dark Enchanter
-    private static final String PROTOCOL_VERSION = "4";
+    // 5: adds SyncTableStatsPacket (server -> client) for authoritative Apothic shelf stats
+    private static final String PROTOCOL_VERSION = "5";
 
     public static void register(IEventBus modBus) {
         modBus.addListener(ModPackets::registerPayloads);
@@ -18,5 +18,6 @@ public class ModPackets {
         registrar.playToServer(ApplyRepairPacket.TYPE, ApplyRepairPacket.STREAM_CODEC, ApplyRepairPacket::handle);
         registrar.playToServer(ApplyInfusionPacket.TYPE, ApplyInfusionPacket.STREAM_CODEC, ApplyInfusionPacket::handle);
         registrar.playToServer(SetRavenStatsPacket.TYPE, SetRavenStatsPacket.STREAM_CODEC, SetRavenStatsPacket::handle);
+        registrar.playToClient(SyncTableStatsPacket.TYPE, SyncTableStatsPacket.STREAM_CODEC, SyncTableStatsPacket::handle);
     }
 }

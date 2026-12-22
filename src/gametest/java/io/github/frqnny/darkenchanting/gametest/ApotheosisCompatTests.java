@@ -10,6 +10,7 @@ import io.github.frqnny.darkenchanting.network.SetRavenStatsPacket;
 import io.github.frqnny.darkenchanting.rules.EnchantingContext;
 import io.github.frqnny.darkenchanting.rules.EnchantingRules;
 import io.github.frqnny.darkenchanting.rules.Infusion;
+import io.github.frqnny.darkenchanting.rules.SyncedTableStats;
 import io.github.frqnny.darkenchanting.rules.VanillaRules;
 import io.github.frqnny.darkenchanting.util.BookcaseUtils;
 import io.github.frqnny.darkenchanting.util.CostUtils;
@@ -23,6 +24,8 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.Identifier;
@@ -268,6 +271,24 @@ public class ApotheosisCompatTests {
         var available = EnchantingUtils.getAvailableEnchantments(level.registryAccess(), sword, none, none, context(helper, pos, sword));
         helper.assertTrue(!available.contains(sharpness), "Sharpness is offered next to a Filtering Shelf holding it");
         helper.assertTrue(available.contains(smite), "Smite should still be offered");
+
+        // Verify server -> client SyncedTableStats round-trip preserves the Filtering Shelf blacklist and bonuses
+        // even when evaluated at a position whose client block entity has no synced books.
+        SyncedTableStats snapshot = EnchantingRules.get().gatherSyncedStats(level, pos);
+        helper.assertTrue(snapshot != null && snapshot.blacklist().contains(Enchantments.SHARPNESS),
+                "SyncedTableStats must include Sharpness from the Filtering Shelf: " + snapshot);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        SyncedTableStats.STREAM_CODEC.encode(buf, snapshot);
+        SyncedTableStats decoded = SyncedTableStats.STREAM_CODEC.decode(buf);
+        helper.assertTrue(snapshot.equals(decoded), "SyncedTableStats stream round-trip mismatch: " + decoded);
+
+        BlockPos emptyPos = helper.absolutePos(new BlockPos(1, 2, 1));
+        EnchantingContext clientFromSynced = EnchantingRules.get().createContext(level, emptyPos, sword, null, decoded);
+        var syncedDisplay = EnchantingUtils.getDisplayEnchantments(level.registryAccess(), sword, none, clientFromSynced);
+        helper.assertTrue(!syncedDisplay.contains(sharpness), "Synced client context must hide Sharpness from Filtering Shelf");
+        helper.assertTrue(syncedDisplay.contains(smite), "Synced client context must keep Smite");
+        helper.assertTrue(clientFromSynced.describeTable().stream().anyMatch(c -> key(c).equals("gui.dark_enchanting.apotheosis.filtered_count")),
+                "Synced client context must show filtered count line: " + clientFromSynced.describeTable());
         helper.succeed();
     }
 

@@ -4,6 +4,7 @@
 
 - Added an enchantment search bar above the Dark Enchanter's slider list (matches localized names and registry IDs, supports multi-term queries, right-click to clear, `Ctrl+F` focus, native IME input, and optional zero-dependency Just Enough Characters / ASM pinyin search compatibility).
 - Mutually exclusive enchantments are now greyed out in place (darkened track without a handle, dark-gray label, red incompatibility tooltip) instead of disappearing and shifting the list while dragging; already-owned enchantments remain lowerable and removable.
+- Prepended the enchantment name as a dedicated title line on slider tooltips so vanilla title spacing and tooltip mods (such as Modern UI's title separator) fall under the name instead of splitting wrapped descriptions.
 - Added disabled-reason tooltips on the Enchant (`E`), Repair (`R`), and Infuse (`I`) buttons (missing item, unchanged enchantments, undamaged item, missing XP), and fixed the Repair button staying active when the player lacked enough XP.
 - Added Treasure status (`Treasure: Yes/No`) and active Filtering Shelf count (`Filtered: N`) to the left Apothic Enchanting table stats summary.
 - Fixed: Apothic Enchanting's Filtering Shelf blacklist (and per-book Eterna/Arcana bonuses) did not take effect on the client screen because `FilteringShelfTile` does not sync its stored books to clients. Surrounding shelf stats are now gathered on the server and synced to open Dark Enchanter menus via `SyncTableStatsPacket`.

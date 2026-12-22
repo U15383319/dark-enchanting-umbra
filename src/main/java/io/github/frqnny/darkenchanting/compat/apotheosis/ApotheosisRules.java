@@ -13,6 +13,7 @@ import io.github.frqnny.darkenchanting.config.DarkEnchantingConfig.LevelGating;
 import io.github.frqnny.darkenchanting.rules.EnchantingContext;
 import io.github.frqnny.darkenchanting.rules.EnchantingRules;
 import io.github.frqnny.darkenchanting.rules.Infusion;
+import io.github.frqnny.darkenchanting.rules.SyncedTableStats;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.ChatFormatting;
@@ -20,13 +21,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -48,10 +53,60 @@ final class ApotheosisRules implements EnchantingRules {
 
     @Override
     public EnchantingContext createContext(@Nullable Level level, @Nullable BlockPos pos, ItemStack stack) {
-        TableStats stats = level != null && pos != null
-                ? ApothEnchantmentMenu.gatherStats(level, pos, stack.getEnchantmentValue())
-                : new TableStats.Builder(stack.getEnchantmentValue()).build();
+        return createContext(level, pos, stack, null);
+    }
+
+    @Override
+    public EnchantingContext createContext(@Nullable Level level, @Nullable BlockPos pos, ItemStack stack,
+                                           @Nullable SyncedTableStats syncedStats) {
+        TableStats stats;
+        if (syncedStats != null) {
+            stats = fromSyncedStats(stack, syncedStats);
+        } else if (level != null && pos != null) {
+            stats = ApothEnchantmentMenu.gatherStats(level, pos, stack.getEnchantmentValue());
+        } else {
+            stats = new TableStats.Builder(stack.getEnchantmentValue()).build();
+        }
         return new Context(stats, stack, pos != null ? level : null);
+    }
+
+    @Override
+    public SyncedTableStats gatherSyncedStats(Level level, BlockPos pos) {
+        TableStats stats = ApothEnchantmentMenu.gatherStats(level, pos, 0);
+        Set<ResourceLocation> blacklistIds = new HashSet<>(stats.blacklist().size());
+        for (Enchantment ench : stats.blacklist()) {
+            ResourceLocation id = ForgeRegistries.ENCHANTMENTS.getKey(ench);
+            if (id != null) {
+                blacklistIds.add(id);
+            }
+        }
+        return new SyncedTableStats(
+                stats.eterna(),
+                stats.quanta(),
+                stats.arcana(),
+                stats.rectification(),
+                stats.clues(),
+                blacklistIds,
+                stats.treasure());
+    }
+
+    private static TableStats fromSyncedStats(ItemStack stack, SyncedTableStats synced) {
+        Set<Enchantment> blacklist = new HashSet<>(synced.blacklist().size());
+        for (ResourceLocation id : synced.blacklist()) {
+            Enchantment ench = ForgeRegistries.ENCHANTMENTS.getValue(id);
+            if (ench != null) {
+                blacklist.add(ench);
+            }
+        }
+        float arcana = synced.arcana() + stack.getEnchantmentValue() / 2.0F;
+        return new TableStats(
+                synced.eterna(),
+                synced.quanta(),
+                arcana,
+                synced.rectification(),
+                synced.clues(),
+                blacklist,
+                synced.treasure());
     }
 
     @Override
@@ -177,13 +232,25 @@ final class ApotheosisRules implements EnchantingRules {
 
         @Override
         public List<Component> describeTable() {
-            return List.of(
+            List<Component> lines = new ArrayList<>(List.of(
                     Component.translatable("gui.dark_enchanting.apotheosis.table_stats").withStyle(ChatFormatting.DARK_AQUA),
                     Component.translatable("gui.dark_enchanting.apotheosis.eterna", statName("eterna", ChatFormatting.GREEN),
                             format(this.stats.eterna()), format(EnchantingStatRegistry.getAbsoluteMaxEterna())),
                     Component.translatable("gui.dark_enchanting.apotheosis.percent", statName("quanta", ChatFormatting.RED), format(this.stats.quanta())),
                     Component.translatable("gui.dark_enchanting.apotheosis.percent", statName("arcana", ChatFormatting.DARK_PURPLE), format(this.stats.arcana())),
-                    Component.translatable("gui.dark_enchanting.apotheosis.percent", statName("rectification", ChatFormatting.YELLOW), format(this.stats.rectification())));
+                    Component.translatable("gui.dark_enchanting.apotheosis.percent", statName("rectification", ChatFormatting.YELLOW), format(this.stats.rectification()))));
+            if (this.requireTreasureShelf) {
+                Component treasureValue = this.treasureAllowed
+                        ? CommonComponents.GUI_YES.copy().withStyle(ChatFormatting.GREEN)
+                        : CommonComponents.GUI_NO.copy().withStyle(ChatFormatting.GRAY);
+                Component treasureLabel = Component.translatable("gui.dark_enchanting.apotheosis.treasure").withStyle(ChatFormatting.GOLD);
+                lines.add(Component.translatable("gui.dark_enchanting.apotheosis.boolean", treasureLabel, treasureValue));
+            }
+            if (!this.blacklist.isEmpty()) {
+                lines.add(Component.translatable("gui.dark_enchanting.apotheosis.filtered_count", this.blacklist.size())
+                        .withStyle(ChatFormatting.GRAY));
+            }
+            return List.copyOf(lines);
         }
 
         @Override

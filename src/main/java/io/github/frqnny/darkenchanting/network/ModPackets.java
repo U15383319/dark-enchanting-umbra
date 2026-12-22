@@ -6,8 +6,8 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class ModPackets {
-    // 2: ApplyInfusionPacket added (1.1.0)
-    private static final String PROTOCOL_VERSION = "2";
+    // 3: SyncTableStatsPacket added (1.2.0)
+    private static final String PROTOCOL_VERSION = "3";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             DarkEnchanting.id("main"),
@@ -32,6 +32,11 @@ public class ModPackets {
                 .encoder(ApplyInfusionPacket::encode)
                 .decoder(ApplyInfusionPacket::decode)
                 .consumerMainThread(ApplyInfusionPacket::handle)
+                .add();
+        CHANNEL.messageBuilder(SyncTableStatsPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(SyncTableStatsPacket::encode)
+                .decoder(SyncTableStatsPacket::decode)
+                .consumerMainThread(SyncTableStatsPacket::handle)
                 .add();
     }
 }

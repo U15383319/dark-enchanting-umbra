@@ -2,8 +2,12 @@ package io.github.frqnny.darkenchanting.menu;
 
 import io.github.frqnny.darkenchanting.init.ModBlocks;
 import io.github.frqnny.darkenchanting.init.ModMenus;
+import io.github.frqnny.darkenchanting.network.ModPackets;
+import io.github.frqnny.darkenchanting.network.SyncTableStatsPacket;
 import io.github.frqnny.darkenchanting.rules.EnchantingRules;
+import io.github.frqnny.darkenchanting.rules.SyncedTableStats;
 import io.github.frqnny.darkenchanting.util.PlayerUtils;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -12,6 +16,8 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Server/client container of the Dark Enchanter. Replaces the container half of LibGui's SyncedGuiDescription;
@@ -33,6 +39,10 @@ public class DarkEnchanterMenu extends AbstractContainerMenu {
     private static final int PLAYER_INV_END = PLAYER_INV_START + 36;
 
     public final ContainerLevelAccess access;
+    private final Player player;
+    @Nullable
+    private SyncedTableStats syncedTableStats;
+    private int syncedTableStatsRevision;
     private final Container inv = new SimpleContainer(1) {
         @Override
         public void setChanged() {
@@ -43,6 +53,7 @@ public class DarkEnchanterMenu extends AbstractContainerMenu {
 
     public DarkEnchanterMenu(int containerId, Inventory playerInventory, ContainerLevelAccess access) {
         super(ModMenus.DARK_ENCHANTER.get(), containerId);
+        this.player = playerInventory.player;
         PlayerUtils.syncExperience(playerInventory.player);
         this.access = access;
 
@@ -93,6 +104,53 @@ public class DarkEnchanterMenu extends AbstractContainerMenu {
      */
     public void onEnchantStackModified() {
         this.slots.get(0).setChanged();
+    }
+
+    @Nullable
+    public SyncedTableStats getSyncedTableStats() {
+        return this.syncedTableStats;
+    }
+
+    public int getSyncedTableStatsRevision() {
+        return this.syncedTableStatsRevision;
+    }
+
+    public void setSyncedTableStats(@Nullable SyncedTableStats stats) {
+        this.syncedTableStats = stats;
+        this.syncedTableStatsRevision++;
+    }
+
+    @Override
+    public void sendAllDataToRemote() {
+        super.sendAllDataToRemote();
+        this.syncTableStatsToClient();
+    }
+
+    @Override
+    public void slotsChanged(Container container) {
+        super.slotsChanged(container);
+        this.syncTableStatsToClient();
+    }
+
+    private void syncTableStatsToClient() {
+        if (!(this.player instanceof ServerPlayer serverPlayer)
+                || serverPlayer.connection == null
+                || serverPlayer.connection.connection == null
+                || !serverPlayer.connection.connection.isConnected()) {
+            return;
+        }
+        this.access.execute((level, pos) -> {
+            if (level.isClientSide) {
+                return;
+            }
+            SyncedTableStats snapshot = EnchantingRules.get().gatherSyncedStats(level, pos);
+            if (snapshot == null || snapshot.equals(this.syncedTableStats)) {
+                return;
+            }
+            this.syncedTableStats = snapshot;
+            ModPackets.CHANNEL.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
+                    new SyncTableStatsPacket(this.containerId, snapshot));
+        });
     }
 
     @Override

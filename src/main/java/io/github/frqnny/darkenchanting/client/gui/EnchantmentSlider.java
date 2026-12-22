@@ -1,12 +1,16 @@
 package io.github.frqnny.darkenchanting.client.gui;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
@@ -18,10 +22,11 @@ import java.util.function.IntConsumer;
  */
 public class EnchantmentSlider extends AbstractSliderButton {
     public final Enchantment enchantment;
-    private final int maxLevel;
+    private int maxLevel;
     private final boolean treasure;
     private final IntConsumer onLevelChanged;
     private int level;
+    private boolean conflicted;
 
     /**
      * @param maxLevel highest selectable level (see EnchantingUtils#getSelectableMaxLevel)
@@ -42,8 +47,14 @@ public class EnchantmentSlider extends AbstractSliderButton {
     }
 
     public static Component getLabel(Enchantment enchantment, int level, boolean treasure) {
+        return getLabel(enchantment, level, treasure, false);
+    }
+
+    public static Component getLabel(Enchantment enchantment, int level, boolean treasure, boolean conflicted) {
         MutableComponent text = Component.translatable(enchantment.getDescriptionId());
-        if (enchantment.isCurse()) {
+        if (conflicted) {
+            text.withStyle(ChatFormatting.DARK_GRAY);
+        } else if (enchantment.isCurse()) {
             text.withStyle(ChatFormatting.RED);
         } else if (treasure) {
             text.withStyle(ChatFormatting.BLUE);
@@ -102,12 +113,55 @@ public class EnchantmentSlider extends AbstractSliderButton {
         return this.level;
     }
 
+    public boolean isConflicted() {
+        return this.conflicted;
+    }
+
+    /**
+     * Updates the slider's conflict state and maximum selectable level.
+     * When {@code lockedByConflict} is true, the slider cannot be dragged and displays in a muted style.
+     * When {@code lockedByConflict} is false but {@code newMaxLevel} is capped (e.g. an already-owned enchantment
+     * conflicting with another), the player can still drag within {@code 0..newMaxLevel} to lower or remove it.
+     */
+    public void setConflictState(boolean lockedByConflict, int newMaxLevel) {
+        boolean changed = this.conflicted != lockedByConflict || this.maxLevel != newMaxLevel;
+        this.conflicted = lockedByConflict;
+        this.maxLevel = Math.max(0, newMaxLevel);
+        if (this.level > this.maxLevel) {
+            this.level = this.maxLevel;
+            changed = true;
+        }
+        this.active = !lockedByConflict;
+        this.value = toValue(this.level, this.maxLevel);
+        if (changed) {
+            this.updateMessage();
+        }
+    }
+
     @Override
     protected void updateMessage() {
         // enchantment is still null while the super constructor runs
         if (this.enchantment != null) {
-            this.setMessage(getLabel(this.enchantment, this.level, this.treasure));
+            this.setMessage(getLabel(this.enchantment, this.level, this.treasure, this.conflicted));
         }
+    }
+
+    @Override
+    public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        if (this.conflicted && !this.active) {
+            // Draw a darkened slider track without a draggable handle so conflicted entries read as locked.
+            Minecraft minecraft = Minecraft.getInstance();
+            graphics.setColor(0.65F, 0.65F, 0.65F, this.alpha);
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.enableDepthTest();
+            graphics.blitNineSliced(SLIDER_LOCATION, this.getX(), this.getY(), this.getWidth(), this.getHeight(),
+                    20, 4, 200, 20, 0, 0);
+            graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+            this.renderScrollingString(graphics, minecraft.font, 2, 0xFFFFFF | Mth.ceil(this.alpha * 255.0F) << 24);
+            return;
+        }
+        super.renderWidget(graphics, mouseX, mouseY, partialTick);
     }
 
     @Override

@@ -15,12 +15,15 @@ import io.github.frqnny.darkenchanting.util.BookcaseUtils;
 import io.github.frqnny.darkenchanting.util.CostUtils;
 import io.github.frqnny.darkenchanting.util.EnchantingUtils;
 import io.github.frqnny.darkenchanting.util.PlayerUtils;
+import io.github.frqnny.darkenchanting.util.SearchUtils;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -34,6 +37,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -49,23 +53,30 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
     private static final ResourceLocation TABLE_BACKGROUND = DarkEnchanting.id("textures/gui/background_table.png");
     private static final int TABLE_BG_WIDTH = 143;
     private static final int TABLE_BG_HEIGHT = 138;
-    private static final int TABLE_BG_TOP_ROWS = 114;
-    private static final int TABLE_BG_SKIPPED_ROWS = 12;
+    private static final int TABLE_BG_Y = 32;
+    private static final int TABLE_BG_TOP_ROWS = 98;
+    private static final int TABLE_BG_SKIPPED_ROWS = 28;
 
     // The cost summary is drawn as a tooltip panel left of the window, with this gap to the window edge.
     private static final int COST_PANEL_GAP = 4;
-    private static final int COST_PANEL_Y = 43;
+    private static final int COST_PANEL_Y = 33;
     // Tooltips are drawn 12 px right of the given x and get a 3 px frame on each side.
     private static final int TOOLTIP_OFFSET = 12;
     private static final int TOOLTIP_FRAME = 3;
     // Room reserved for growing numbers (XP amounts) in the summary.
     private static final int COST_PANEL_SLACK = 24;
 
-    // Layout (relative to leftPos/topPos), taken from the LibGui version
-    private static final int LIST_X = 65;
-    private static final int LIST_Y = 17;
-    private static final int LIST_WIDTH = 142;
-    private static final int LIST_HEIGHT = 123;
+    // Search bar above the enchantment list (spans the list and scrollbar width).
+    private static final int SEARCH_X = 64;
+    private static final int SEARCH_Y = 16;
+    private static final int SEARCH_WIDTH = 151;
+    private static final int SEARCH_HEIGHT = 14;
+
+    // Layout (relative to leftPos/topPos), taken from the LibGui version (shortened to make room for the search bar)
+    public static final int LIST_X = 65;
+    public static final int LIST_Y = 33;
+    public static final int LIST_WIDTH = 142;
+    public static final int LIST_HEIGHT = 107;
     private static final int SCROLLBAR_X = LIST_X + LIST_WIDTH;
     private static final int SCROLLBAR_WIDTH = 8;
     private static final int SLIDER_X = LIST_X + 1;
@@ -80,17 +91,22 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
     private final Map<Enchantment, EnchantmentSlider> sliderCache = new HashMap<>();
     private final List<EnchantmentSlider> enchantmentSliders = new ArrayList<>();
 
+    private EditBox searchBox;
+    private String searchQuery = "";
     private Button enchantButton;
     private Button repairButton;
     private Button infuseButton;
     private boolean enchantEnabled;
     private boolean repairEnabled;
     private boolean infuseEnabled;
+    private boolean enchantmentsUnchanged = true;
+    private int playerTotalExperience = 0;
     @Nullable
     private Infusion infusion;
     private int infusionCost = 0;
 
     private ItemStack lastStack = ItemStack.EMPTY;
+    private int lastSyncedStatsRevision = -1;
     private EnchantingContext context = VanillaRules.INSTANCE;
     private int enchantCost = 0;
     private int repairCost = 0;
@@ -119,20 +135,26 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
         super.init();
         this.leftPos = this.computeLeftPos();
 
+        this.searchBox = new EditBox(this.font, this.leftPos + SEARCH_X, this.topPos + SEARCH_Y, SEARCH_WIDTH, SEARCH_HEIGHT,
+                Component.translatable("gui.dark_enchanting.search"));
+        this.searchBox.setMaxLength(64);
+        this.searchBox.setHint(Component.translatable("gui.dark_enchanting.search").withStyle(ChatFormatting.DARK_GRAY));
+        this.searchBox.setValue(this.searchQuery);
+        this.searchBox.setResponder(this::onSearchChanged);
+        this.addRenderableWidget(this.searchBox);
+
         this.enchantButton = this.addRenderableWidget(Button.builder(Component.literal("E"), b -> this.enchant())
                 .bounds(this.leftPos + 35, this.topPos + 60, 20, 20)
-                .tooltip(Tooltip.create(Component.translatable("gui.dark_enchanting.enchant")))
                 .build());
         this.repairButton = this.addRenderableWidget(Button.builder(Component.literal("R"), b -> this.repair())
                 .bounds(this.leftPos + 35, this.topPos + 85, 20, 20)
-                .tooltip(Tooltip.create(Component.translatable("gui.dark_enchanting.repair")))
                 .build());
         // Only shown for items the active rules can infuse (Apotheosis' enchanting recipes)
         this.infuseButton = this.addRenderableWidget(Button.builder(Component.literal("I"), b -> this.infuse())
                 .bounds(this.leftPos + 35, this.topPos + 110, 20, 20)
                 .build());
-        this.enchantButton.active = this.enchantEnabled;
-        this.repairButton.active = this.repairEnabled;
+        this.updateEnchantButton();
+        this.updateRepairButton();
         this.updateInfuseButton();
 
         for (EnchantmentSlider slider : this.sliderCache.values()) {
@@ -148,34 +170,90 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
     @Override
     protected void containerTick() {
         super.containerTick();
+        if (this.searchBox != null) {
+            this.searchBox.tick();
+        }
         ItemStack current = this.menu.getEnchantStack();
         if (!ItemStack.matches(this.lastStack, current)) {
             this.onStackUpdate(current);
+        } else if (this.menu.getSyncedTableStatsRevision() != this.lastSyncedStatsRevision) {
+            this.refreshForContextChange();
         }
     }
 
     // ---------------------------------------------------------------- logic (ported from DarkEnchanterGUI)
 
+    private EnchantingContext createContext(ItemStack stack) {
+        var synced = this.menu.getSyncedTableStats();
+        return this.menu.access.evaluate((level, pos) -> EnchantingRules.get().createContext(level, pos, stack, synced))
+                .orElseGet(() -> EnchantingRules.get().createContext(null, null, stack, synced));
+    }
+
     private void onStackUpdate(ItemStack stack) {
+        // Keep the current search query when enchanting/repairing the same item in place; clear when switching or emptying.
+        boolean keepSearch = !this.lastStack.isEmpty() && !stack.isEmpty() && ItemStack.isSameItem(this.lastStack, stack);
         this.lastStack = stack.copy();
+        this.lastSyncedStatsRevision = this.menu.getSyncedTableStatsRevision();
         this.enchantmentsOnStack.clear();
         this.enchantmentsToApply.clear();
         this.sliderCache.clear();
         this.draggingSlider = null;
         this.scrollAmount = 0;
 
+        if (!keepSearch && !this.searchQuery.isEmpty()) {
+            this.searchQuery = "";
+            if (this.searchBox != null && !this.searchBox.getValue().isEmpty()) {
+                this.searchBox.setValue("");
+            }
+        }
+
         for (Map.Entry<Enchantment, Integer> entry : EnchantmentHelper.getEnchantments(stack).entrySet()) {
             this.enchantmentsToApply.putIfAbsent(entry.getKey(), entry.getValue().intValue());
             this.enchantmentsOnStack.put(entry.getKey(), entry.getValue().intValue());
         }
-        // The same rules the server checks against, read from the blocks around the table on the client.
-        this.context = this.menu.access.evaluate((level, pos) -> EnchantingRules.get().createContext(level, pos, stack))
-                .orElseGet(() -> EnchantingRules.get().createContext(null, null, stack));
+        // Prefer server-synced surrounding shelf stats when available, falling back to reading blocks on the client.
+        this.context = this.createContext(stack);
         this.infusion = this.context.findInfusion(stack);
 
         this.fillBox();
         this.recalculateEnchantmentCost();
         this.recalculateRepairCost();
+    }
+
+    private void refreshForContextChange() {
+        this.lastSyncedStatsRevision = this.menu.getSyncedTableStatsRevision();
+        ItemStack stack = this.menu.getEnchantStack();
+        this.context = this.createContext(stack);
+        this.infusion = this.context.findInfusion(stack);
+
+        // Clamp any pending level selections that are no longer offered or exceed the newly synced cap.
+        this.enchantmentsToApply.object2IntEntrySet().removeIf(entry -> {
+            Enchantment enchantment = entry.getKey();
+            int owned = this.enchantmentsOnStack.getInt(enchantment);
+            if (!this.context.isOffered(enchantment) && owned <= 0) {
+                return true;
+            }
+            int selectableMax = EnchantingUtils.getSelectableMaxLevel(enchantment, this.enchantmentsOnStack, this.context);
+            if (entry.getIntValue() > selectableMax) {
+                entry.setValue(selectableMax);
+            }
+            return false;
+        });
+
+        this.sliderCache.clear();
+        this.draggingSlider = null;
+        this.fillBox();
+        this.recalculateEnchantmentCost();
+        this.recalculateRepairCost();
+    }
+
+    private void onSearchChanged(String query) {
+        if (query.equals(this.searchQuery)) {
+            return;
+        }
+        this.searchQuery = query;
+        this.scrollAmount = 0;
+        this.fillBox();
     }
 
     private void fillBox() {
@@ -186,38 +264,62 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
     private void populateList() {
         this.enchantmentSliders.clear();
         ItemStack stack = this.menu.getEnchantStack();
-        for (Enchantment enchantment : EnchantingUtils.getAvailableEnchantments(stack, this.enchantmentsToApply, this.enchantmentsOnStack, this.context)) {
-            this.enchantmentSliders.add(this.sliderCache.computeIfAbsent(enchantment, this::createSlider));
+        for (Enchantment enchantment : EnchantingUtils.getDisplayEnchantments(stack, this.enchantmentsOnStack, this.context)) {
+            if (!SearchUtils.matchesEnchantment(enchantment, this.searchQuery)) {
+                continue;
+            }
+            EnchantmentSlider slider = this.sliderCache.computeIfAbsent(enchantment, this::createSlider);
+            List<Enchantment> conflicts = EnchantingUtils.getConflicts(enchantment, this.enchantmentsToApply, this.enchantmentsOnStack);
+            int owned = this.enchantmentsOnStack.getInt(enchantment);
+            int selectableMax = EnchantingUtils.getSelectableMaxLevel(enchantment, this.enchantmentsOnStack, this.context);
+            boolean lockedByConflict = !conflicts.isEmpty() && owned <= 0;
+            int sliderMax = !conflicts.isEmpty() ? Math.min(owned, selectableMax) : selectableMax;
+            slider.setConflictState(lockedByConflict, sliderMax);
+            this.updateSliderTooltip(slider, conflicts, lockedByConflict);
+            this.enchantmentSliders.add(slider);
         }
     }
 
     private EnchantmentSlider createSlider(Enchantment enchantment) {
         int value = this.enchantmentsToApply.containsKey(enchantment) ? this.enchantmentsToApply.getInt(enchantment) : 0;
         int maxLevel = EnchantingUtils.getSelectableMaxLevel(enchantment, this.enchantmentsOnStack, this.context);
-        EnchantmentSlider slider = new EnchantmentSlider(this.leftPos + SLIDER_X, 0, SLIDER_WIDTH, SLIDER_HEIGHT, enchantment, Math.max(0, value),
+        return new EnchantmentSlider(this.leftPos + SLIDER_X, 0, SLIDER_WIDTH, SLIDER_HEIGHT, enchantment, Math.max(0, value),
                 maxLevel, this.context.isTreasure(enchantment),
                 level -> this.onSliderValueChange(enchantment, level));
-        // Combine localized description (e.g. from Enchantment Descriptions or modded .desc keys) with any rule hint.
+    }
+
+    private void updateSliderTooltip(EnchantmentSlider slider, List<Enchantment> conflicts, boolean lockedByConflict) {
+        Enchantment enchantment = slider.enchantment;
         Component description = DarkEnchantingConfig.showEnchantmentDescriptions()
                 ? EnchantmentSlider.getDescription(enchantment)
                 : null;
-        Component hint = this.context.levelHint(enchantment, this.enchantmentsOnStack.getInt(enchantment));
-        Component tooltip = combineSliderTooltip(description, hint);
-        if (tooltip != null) {
-            slider.setTooltip(Tooltip.create(tooltip));
+        Component conflictLine = conflicts.isEmpty() ? null : formatConflictLine(conflicts);
+        Component hint = lockedByConflict ? null : this.context.levelHint(enchantment, this.enchantmentsOnStack.getInt(enchantment));
+
+        MutableComponent tooltip = null;
+        for (Component part : new Component[]{description, conflictLine, hint}) {
+            if (part == null) {
+                continue;
+            }
+            if (tooltip == null) {
+                tooltip = Component.empty().append(part);
+            } else {
+                tooltip.append(CommonComponents.NEW_LINE).append(part);
+            }
         }
-        return slider;
+        slider.setTooltip(tooltip != null ? Tooltip.create(tooltip) : null);
     }
 
-    @Nullable
-    private static Component combineSliderTooltip(@Nullable Component description, @Nullable Component hint) {
-        if (description == null) {
-            return hint;
+    private static Component formatConflictLine(List<Enchantment> conflicts) {
+        MutableComponent names = Component.empty();
+        Component separator = Component.translatable("gui.dark_enchanting.list_separator");
+        for (int i = 0; i < conflicts.size(); i++) {
+            if (i > 0) {
+                names.append(separator);
+            }
+            names.append(Component.translatable(conflicts.get(i).getDescriptionId()));
         }
-        if (hint == null) {
-            return description;
-        }
-        return Component.empty().append(description).append(CommonComponents.NEW_LINE).append(hint);
+        return Component.translatable("gui.dark_enchanting.incompatible_with", names).withStyle(ChatFormatting.RED);
     }
 
     private void onSliderValueChange(Enchantment enchantment, int level) {
@@ -229,6 +331,7 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
     private void recalculateEnchantmentCost() {
         this.menu.access.execute((level, pos) -> {
             int totalExperience = PlayerUtils.syncAndGetTotalExperience(this.player);
+            this.playerTotalExperience = totalExperience;
             this.enchantCost = BookcaseUtils.applyDiscount(CostUtils.getExperienceCost(this.enchantmentsToApply, this.enchantmentsOnStack, this.context), level, pos);
 
             this.bookcaseStats1 = BookcaseUtils.getObsidianCount(level, pos) ? "☆" : "";
@@ -239,39 +342,38 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
             this.infuseEnabled = this.infusion != null && this.infusion.isAvailable()
                     && (totalExperience >= this.infusionCost || this.player.isCreative());
 
-            boolean enchantmentsUnchanged = true;
+            boolean unchanged = true;
             for (var entry : this.enchantmentsToApply.object2IntEntrySet()) {
                 Enchantment enchantment = entry.getKey();
                 if (!this.enchantmentsOnStack.containsKey(enchantment) || this.enchantmentsOnStack.getInt(enchantment) != entry.getIntValue()) {
-                    enchantmentsUnchanged = false;
+                    unchanged = false;
                 }
             }
 
-            if (enchantmentsUnchanged) {
+            if (unchanged) {
                 for (var entry : this.enchantmentsOnStack.object2IntEntrySet()) {
                     Enchantment enchantment = entry.getKey();
                     if (!this.enchantmentsToApply.containsKey(enchantment) || this.enchantmentsToApply.getInt(enchantment) != entry.getIntValue()) {
-                        enchantmentsUnchanged = false;
+                        unchanged = false;
                     }
                 }
             }
 
+            this.enchantmentsUnchanged = unchanged;
             boolean hasItem = !this.menu.getEnchantStack().isEmpty();
-            this.enchantEnabled = hasItem && ((totalExperience >= this.enchantCost && !enchantmentsUnchanged) || this.player.isCreative());
+            this.enchantEnabled = hasItem && ((totalExperience >= this.enchantCost && !unchanged) || this.player.isCreative());
         });
-        if (this.enchantButton != null) {
-            this.enchantButton.active = this.enchantEnabled;
-        }
+        this.updateEnchantButton();
+        this.updateRepairButton();
         this.updateInfuseButton();
     }
 
     private void recalculateRepairCost() {
         ItemStack stack = this.menu.getEnchantStack();
         this.menu.access.execute((level, pos) -> this.repairCost = BookcaseUtils.applyDiscount(CostUtils.getRepairCost(stack), level, pos));
-        this.repairEnabled = stack.isDamaged() || (!stack.isEmpty() && this.player.isCreative());
-        if (this.repairButton != null) {
-            this.repairButton.active = this.repairEnabled;
-        }
+        this.repairEnabled = (stack.isDamaged() && this.playerTotalExperience >= this.repairCost)
+                || (!stack.isEmpty() && this.player.isCreative());
+        this.updateRepairButton();
     }
 
     private void enchant() {
@@ -284,6 +386,51 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
 
     private void infuse() {
         ModPackets.CHANNEL.sendToServer(new ApplyInfusionPacket());
+    }
+
+    private void updateEnchantButton() {
+        if (this.enchantButton == null) {
+            return;
+        }
+        this.enchantButton.active = this.enchantEnabled;
+        MutableComponent text = Component.translatable("gui.dark_enchanting.enchant").copy();
+        if (!this.enchantEnabled && !this.player.isCreative()) {
+            if (this.menu.getEnchantStack().isEmpty()) {
+                text.append(CommonComponents.NEW_LINE)
+                        .append(Component.translatable("gui.dark_enchanting.reason.no_item").withStyle(ChatFormatting.GRAY));
+            } else if (this.enchantmentsUnchanged) {
+                text.append(CommonComponents.NEW_LINE)
+                        .append(Component.translatable("gui.dark_enchanting.reason.no_changes").withStyle(ChatFormatting.GRAY));
+            } else if (this.playerTotalExperience < this.enchantCost) {
+                text.append(CommonComponents.NEW_LINE)
+                        .append(Component.translatable("gui.dark_enchanting.reason.not_enough_xp",
+                                this.enchantCost - this.playerTotalExperience).withStyle(ChatFormatting.RED));
+            }
+        }
+        this.enchantButton.setTooltip(Tooltip.create(text));
+    }
+
+    private void updateRepairButton() {
+        if (this.repairButton == null) {
+            return;
+        }
+        this.repairButton.active = this.repairEnabled;
+        MutableComponent text = Component.translatable("gui.dark_enchanting.repair").copy();
+        if (!this.repairEnabled && !this.player.isCreative()) {
+            ItemStack stack = this.menu.getEnchantStack();
+            if (stack.isEmpty()) {
+                text.append(CommonComponents.NEW_LINE)
+                        .append(Component.translatable("gui.dark_enchanting.reason.no_item").withStyle(ChatFormatting.GRAY));
+            } else if (!stack.isDamaged()) {
+                text.append(CommonComponents.NEW_LINE)
+                        .append(Component.translatable("gui.dark_enchanting.reason.not_damaged").withStyle(ChatFormatting.GRAY));
+            } else if (this.playerTotalExperience < this.repairCost) {
+                text.append(CommonComponents.NEW_LINE)
+                        .append(Component.translatable("gui.dark_enchanting.reason.not_enough_xp",
+                                this.repairCost - this.playerTotalExperience).withStyle(ChatFormatting.RED));
+            }
+        }
+        this.repairButton.setTooltip(Tooltip.create(text));
     }
 
     /** The tooltip lists the result and the recipe's requirements, then the price once the table meets them. */
@@ -305,13 +452,19 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
             text.append(line);
         }
         if (this.infusion.isAvailable()) {
-            text.append(CommonComponents.NEW_LINE).append(Component.translatable("gui.dark_enchanting.pay", this.infusionCost));
+            boolean affordable = this.playerTotalExperience >= this.infusionCost || this.player.isCreative();
+            text.append(CommonComponents.NEW_LINE).append(Component.translatable("gui.dark_enchanting.pay", this.infusionCost)
+                    .withStyle(affordable ? ChatFormatting.WHITE : ChatFormatting.RED));
+            if (!affordable) {
+                text.append(CommonComponents.NEW_LINE).append(Component.translatable("gui.dark_enchanting.reason.not_enough_xp",
+                        this.infusionCost - this.playerTotalExperience).withStyle(ChatFormatting.RED));
+            }
         }
         this.infuseButton.setTooltip(Tooltip.create(text));
     }
 
     private List<Component> getCostSummary() {
-        Component enchantLine = this.enchantCost > 0
+        Component enchantLine = this.enchantCost >= 0
                 ? Component.translatable("gui.dark_enchanting.pay", this.enchantCost)
                 : Component.translatable("gui.dark_enchanting.receive", -this.enchantCost);
 
@@ -419,7 +572,42 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
     }
 
     @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (Screen.hasControlDown() && keyCode == GLFW.GLFW_KEY_F && this.searchBox != null) {
+            this.setFocused(this.searchBox);
+            this.searchBox.setFocused(true);
+            return true;
+        }
+        if (this.searchBox != null && this.searchBox.isFocused()) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                this.onClose();
+                return true;
+            }
+            return this.searchBox.keyPressed(keyCode, scanCode, modifiers) || true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.searchBox != null) {
+            if (this.searchBox.isMouseOver(mouseX, mouseY)) {
+                if (button == 1) {
+                    if (!this.searchBox.getValue().isEmpty()) {
+                        this.searchBox.setValue("");
+                    }
+                    this.setFocused(this.searchBox);
+                    this.searchBox.setFocused(true);
+                    return true;
+                }
+            } else if (this.searchBox.isFocused()) {
+                this.searchBox.setFocused(false);
+                if (this.getFocused() == this.searchBox) {
+                    this.setFocused(null);
+                }
+            }
+        }
+
         if (button == 0 && this.isOnScrollbar(mouseX, mouseY)) {
             this.draggingScrollbar = true;
             this.scrollToMouse(mouseY);
@@ -503,9 +691,14 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
         int sliderMouseY = mouseInList ? mouseY : -1000;
 
         graphics.enableScissor(x, y, x + LIST_WIDTH, y + LIST_HEIGHT);
-        for (EnchantmentSlider slider : this.enchantmentSliders) {
-            if (slider.getY() + SLIDER_HEIGHT >= y && slider.getY() <= y + LIST_HEIGHT) {
-                slider.render(graphics, sliderMouseX, sliderMouseY, partialTick);
+        if (this.enchantmentSliders.isEmpty() && !this.searchQuery.isBlank() && !this.menu.getEnchantStack().isEmpty()) {
+            Component empty = Component.translatable("gui.dark_enchanting.search.no_results");
+            graphics.drawCenteredString(this.font, empty, x + LIST_WIDTH / 2, y + (LIST_HEIGHT - this.font.lineHeight) / 2, 0xFFAAAAAA);
+        } else {
+            for (EnchantmentSlider slider : this.enchantmentSliders) {
+                if (slider.getY() + SLIDER_HEIGHT >= y && slider.getY() <= y + LIST_HEIGHT) {
+                    slider.render(graphics, sliderMouseX, sliderMouseY, partialTick);
+                }
             }
         }
         graphics.disableScissor();
@@ -527,10 +720,10 @@ public class DarkEnchanterScreen extends AbstractContainerScreen<DarkEnchanterMe
         for (Slot slot : this.menu.slots) {
             drawSlot(graphics, this.leftPos + slot.x - 1, this.topPos + slot.y - 1);
         }
-        // The texture is a 143x138 framed box (rest transparent). Draw it 12 px shorter by skipping
-        // rows of its uniform interior, matching the shortened list.
+        // The texture is a 143x138 framed box (rest transparent). Draw it shorter by skipping
+        // rows of its uniform interior, matching the shortened list below the search bar.
         int bgX = this.leftPos + 64;
-        int bgY = this.topPos + 16;
+        int bgY = this.topPos + TABLE_BG_Y;
         int bottomRows = TABLE_BG_HEIGHT - TABLE_BG_TOP_ROWS - TABLE_BG_SKIPPED_ROWS;
         graphics.blit(TABLE_BACKGROUND, bgX, bgY, 0, 0, TABLE_BG_WIDTH, TABLE_BG_TOP_ROWS, 208, 160);
         graphics.blit(TABLE_BACKGROUND, bgX, bgY + TABLE_BG_TOP_ROWS, 0, TABLE_BG_TOP_ROWS + TABLE_BG_SKIPPED_ROWS,

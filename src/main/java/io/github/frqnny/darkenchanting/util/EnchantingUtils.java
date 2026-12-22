@@ -20,14 +20,12 @@ import java.util.Optional;
 
 public class EnchantingUtils {
     /**
-     * Enchantments the Dark Enchanter offers for {@code stack}, in registry order: enabled in config and not in the
-     * disabled tag, applicable to the item, offered by {@code context} (or already on the item, so it can be lowered),
-     * and compatible with every enchantment that is kept on the stack or about to be applied.
-     *
-     * @param enchantmentsToApply levels currently selected in the GUI
-     * @param enchantmentsOnStack levels currently on the item
+     * Enchantments the Dark Enchanter displays for {@code stack}, in stable registry order: enabled in config and not
+     * in the disabled tag, applicable to the item, and offered by {@code context} (or already on the item, so it can
+     * be lowered). Unlike {@link #getAvailableEnchantments}, this keeps enchantments that conflict with currently
+     * selected ones so the UI can grey them out in place without shifting the list.
      */
-    public static List<Enchantment> getAvailableEnchantments(ItemStack stack, Object2IntMap<Enchantment> enchantmentsToApply, Object2IntMap<Enchantment> enchantmentsOnStack, EnchantingContext context) {
+    public static List<Enchantment> getDisplayEnchantments(ItemStack stack, Object2IntMap<Enchantment> enchantmentsOnStack, EnchantingContext context) {
         List<Enchantment> result = new ArrayList<>();
         if (stack.isEmpty()) {
             return result;
@@ -47,11 +45,50 @@ public class EnchantingUtils {
                 continue;
             }
 
+            result.add(enchantment);
+        }
+        return result;
+    }
+
+    /**
+     * Enchantments the Dark Enchanter offers for {@code stack}, in registry order: enabled in config and not in the
+     * disabled tag, applicable to the item, offered by {@code context} (or already on the item, so it can be lowered),
+     * and compatible with every enchantment that is kept on the stack or about to be applied.
+     *
+     * @param enchantmentsToApply levels currently selected in the GUI
+     * @param enchantmentsOnStack levels currently on the item
+     */
+    public static List<Enchantment> getAvailableEnchantments(ItemStack stack, Object2IntMap<Enchantment> enchantmentsToApply, Object2IntMap<Enchantment> enchantmentsOnStack, EnchantingContext context) {
+        List<Enchantment> result = new ArrayList<>();
+        for (Enchantment enchantment : getDisplayEnchantments(stack, enchantmentsOnStack, context)) {
             if (isCompatible(enchantment, enchantmentsToApply, enchantmentsOnStack)) {
                 result.add(enchantment);
             }
         }
         return result;
+    }
+
+    /**
+     * Active enchantments (either kept on the item or newly selected) that are incompatible with {@code enchantment}.
+     */
+    public static List<Enchantment> getConflicts(Enchantment enchantment, Object2IntMap<Enchantment> enchantmentsToApply, Object2IntMap<Enchantment> enchantmentsOnStack) {
+        List<Enchantment> conflicts = new ArrayList<>();
+        for (Enchantment onStack : enchantmentsOnStack.keySet()) {
+            boolean removed = enchantmentsToApply.getInt(onStack) <= 0;
+            if (!removed && !onStack.equals(enchantment) && !onStack.isCompatibleWith(enchantment)) {
+                conflicts.add(onStack);
+            }
+        }
+
+        for (var entry : enchantmentsToApply.object2IntEntrySet()) {
+            Enchantment other = entry.getKey();
+            if (entry.getIntValue() > 0 && !other.equals(enchantment)
+                    && !other.isCompatibleWith(enchantment)
+                    && !conflicts.contains(other)) {
+                conflicts.add(other);
+            }
+        }
+        return conflicts;
     }
 
     private static boolean canAdd(Enchantment enchantment, EnchantingContext context) {

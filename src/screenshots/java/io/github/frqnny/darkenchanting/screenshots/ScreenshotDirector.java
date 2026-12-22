@@ -30,6 +30,8 @@ import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -38,6 +40,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.WorldOptions;
@@ -137,7 +140,7 @@ public final class ScreenshotDirector {
                 step = Step.QUIT;
             }
             case SHRINE -> {
-                grab(mc, isApotheosis() ? "7-apothic-enchanting-shrine.png" : "1-shrine.png");
+                grab(mc, isApotheosis() ? "4-apothic-enchanting-shrine.png" : "1-shrine.png");
                 server.execute(() -> moveCamera(server, new Vec3(1.75, 2.1, 1.85), new Vec3(0.5, 1.05, 0.5)));
                 waitTicks = isApotheosis() ? 40 : 80;
                 step = Step.CLOSE_UP;
@@ -161,6 +164,8 @@ public final class ScreenshotDirector {
                 DarkEnchanterScreen screen = (DarkEnchanterScreen) mc.screen;
                 scrollToSlider(screen, Enchantments.SHARPNESS.identifier());
                 raiseEnchantmentSlider(screen, Enchantments.SHARPNESS);
+                // Hover Smite (greyed out in place because Sharpness is active) to showcase conflict state & tooltip.
+                hoverEnchantmentSlider(mc, screen, Enchantments.SMITE.identifier());
                 waitTicks = 20;
                 step = Step.SCREEN;
             }
@@ -183,7 +188,7 @@ public final class ScreenshotDirector {
                 step = Step.HINT;
             }
             case HINT -> {
-                grab(mc, "8-apothic-enchanting-screen.png");
+                grab(mc, "5-apothic-enchanting-screen.png");
                 server.execute(() -> putInSlot(server, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath(APOTH, "hellshelf")))));
                 waitTicks = 10;
                 step = Step.INFUSE_HOVER;
@@ -195,7 +200,7 @@ public final class ScreenshotDirector {
                 step = Step.INFUSE;
             }
             case INFUSE -> {
-                grab(mc, "9-apothic-enchanting-infusion.png");
+                grab(mc, "6-apothic-enchanting-infusion.png");
                 mc.setScreen(null);
                 server.execute(() -> {
                     ServerLevel level = server.overworld();
@@ -211,7 +216,7 @@ public final class ScreenshotDirector {
                 step = Step.RAVEN_CLOSE_UP;
             }
             case RAVEN_CLOSE_UP -> {
-                grab(mc, "10-raven-dark-enchanter.png");
+                grab(mc, "7-raven-dark-enchanter.png");
                 server.execute(() -> openEnchanter(server));
                 waitTicks = 20;
                 step = Step.RAVEN_OPEN_SCREEN;
@@ -227,7 +232,7 @@ public final class ScreenshotDirector {
                 }
             }
             case RAVEN_SCREEN -> {
-                grab(mc, "11-raven-dark-enchanter-screen.png");
+                grab(mc, "8-raven-dark-enchanter-screen.png");
                 waitTicks = 20;
                 step = Step.QUIT;
             }
@@ -315,6 +320,9 @@ public final class ScreenshotDirector {
         if (x == 1 && z == -2) {
             return apothBlock("treasure_shelf");
         }
+        if (x == -1 && z == -2) {
+            return apothBlock("filtering_shelf");
+        }
         return apothBlock("echoing_sculkshelf");
     }
 
@@ -338,6 +346,11 @@ public final class ScreenshotDirector {
                     if (!corner) {
                         Block shelf = (apotheosis && ring == 2) ? apotheosisInnerShelf(x, z) : Blocks.BOOKSHELF;
                         set(level, e.offset(x, 0, z), shelf);
+                        if (apotheosis && ring == 2 && x == -1 && z == -2
+                                && level.getBlockEntity(e.offset(x, 0, z)) instanceof ChiseledBookShelfBlockEntity filterShelf) {
+                            var vanishing = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.VANISHING_CURSE);
+                            filterShelf.setItem(0, EnchantmentHelper.createBook(new EnchantmentInstance(vanishing, 1)));
+                        }
                         if (ring == 4) {
                             set(level, e.offset(x, 1, z), Blocks.BOOKSHELF);
                         }
